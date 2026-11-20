@@ -40,8 +40,9 @@ and "edge" describe the resolved graph and follow the vocabulary of the
 executors.
 
 The "host platform" is the system the lispmake process runs on. The "destination
-platform" is the system the artifacts are built for. Both are values from the
-first milestone, even where they coincide, so that cross-compilation requires no
+platform" is the system the artifacts are built for, and a project names it. When
+a project names none, the destination is the host. Both are values from the first
+milestone, even where they coincide, so that cross-compilation requires no
 redesign later.
 
 * The three stages
@@ -143,6 +144,17 @@ decisions. It must not know the syntax of Ninja or of Make.
 Host platform identification lives here as a single function that reports the
 platform the running image belongs to.
 
+The destination platforms are Windows, macOS, Linux, AIX, Solaris, and BSD.
+Windows stands apart: drive letters, its own command parser, and its own suffix
+conventions. The other five agree in everything this layer is responsible for, so
+they share an intermediate class and each overrides only what its own system does
+differently: AIX links shared objects out of archives, Solaris versions its
+shared objects, and the BSD systems differ on particular linker flags. The
+hierarchy is therefore platform, then windows and posix beneath it, then the five
+POSIX systems beneath posix. A POSIX system that turns out to differ in a way
+posix cannot carry moves up beside windows rather than bending the intermediate
+class.
+
 ** Language layer
 
 A language value states how sources of one language become objects and how
@@ -233,8 +245,13 @@ One file per module, one package per module.
     command-line.lisp
     platform/
       platform.lisp
+      posix.lisp
       windows.lisp
       linux.lisp
+      macos.lisp
+      aix.lisp
+      solaris.lisp
+      bsd.lisp
     toolchain/
       toolchain.lisp
       gnu.lisp
@@ -289,7 +306,11 @@ direction of the arrows honest.
 2. Several sources, depfile-based header dependencies, and C++ alongside C.
 3. Static and shared libraries, and dependencies between targets.
 4. Makefile emitter.
-5. A second platform verified end to end.
+5. The remaining destination platforms verified end to end.
+
+The order was confirmed by the operator when the destination platforms were
+named: the library milestone precedes the platform milestone, so that library
+conventions are settled against one system and generalised afterwards.
 
 * Progress
 
@@ -392,25 +413,36 @@ Still deferred: the Makefile backend, the Linux platform module, dependencies
 between build targets, and the parts of the language protocol that concern
 language standards, optimisation, and library kinds.
 
+** Specification change: the destination platforms
+
+The governing specification now names the platforms lispmake must serve: Windows,
+macOS, Linux, AIX, Solaris, and BSD. The design sections above carry that
+requirement and the two rulings that follow from it. The implementation does not
+yet, and by the operator's ordering decision it waits for the platform milestone.
+Until then the platform layer holds the Windows module alone, resolution takes the
+host platform as the destination, and the command line reports an error on any
+other host.
+
 * Decisions
 
 The operator has ruled on every question this draft raised. Each ruling is
 recorded with the subject it settles, so that the reasoning survives the
 question.
 
-| # | Subject           | Ruling                                           |
-|---+-------------------+--------------------------------------------------|
-| 1 | Vocabulary        | "build target" and "artifact"; "target" alone is |
-|   |                   | not used                                         |
-| 2 | C++ package name  | lispmake.language.cxx                            |
-| 3 | Milestone 1 scope | C alone; C++ arrives with milestone 2            |
-| 4 | System definition | ASDF counts as an external library; it is        |
-|   |                   | permitted, and parts of it may be taken or       |
-|   |                   | reimplemented                                    |
-| 5 | Compiler families | MSVC is deferred                                 |
-| 6 | Build directory   | An argument defaulting to build/ in the project  |
-|   |                   | root                                             |
-| 7 | Inspectability    | The resolved graph is printable, behind a flag   |
+1. Vocabulary: "build target" and "artifact"; "target" alone is not used.
+2. C++ package name: lispmake.language.cxx.
+3. Milestone 1 scope: C alone; C++ arrives with milestone 2.
+4. System definition: ASDF counts as an external library; it is permitted, and
+   parts of it may be taken or reimplemented.
+5. Compiler families: MSVC is deferred.
+6. Build directory: an argument defaulting to build/ in the project root.
+7. Inspectability: the resolved graph is printable, behind a flag.
+8. Destination platforms: Windows, macOS, Linux, AIX, Solaris, and BSD, one
+   module per system.
+9. Platform hierarchy: platform, then windows and posix beneath it, then the five
+   POSIX systems beneath posix.
+10. Destination platform: declared by the project, defaulting to the host
+    platform.
 
 Ruling 4 is narrow on purpose. ASDF loads lispmake; it does not shape it.
 Nothing in the three stages depends upon it, and a layer that came to depend on
