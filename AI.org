@@ -1,0 +1,276 @@
+#+title: lispmake design notes
+#+author: Cascadia
+#+startup: overview
+
+This file holds design decisions, module boundaries, progress, and open
+questions for lispmake. Information of that kind belongs here and not in
+README.org. The governing specification is agents.org.
+
+* Status
+
+Draft. No implementation exists. The repository holds the governing
+specification, the agent instructions, and this file.
+
+* Architectural position
+
+lispmake is a metabuild system. A project describes itself in lispmake.lisp, in
+Lisp. lispmake translates that description into the description language of a
+build executor, Ninja by default and Makefile as an alternative, and the
+executor performs the build.
+
+The defect that CMake teaches us to avoid is not a shortage of features. It is
+that configuration and generation occur in one imperative pass over mutable
+global state, so every decision is entangled with the order in which it was
+made, and the means of undoing that entanglement -- generator expressions,
+cache variables, directory scope -- become a second, undocumented language. The
+corrective is structural: three stages, each a function of values.
+
+* The three stages
+
+| Stage    | Input                       | Output         | Effect                        |
+|----------+-----------------------------+----------------+-------------------------------|
+| Describe | lispmake.lisp               | project        | reads and evaluates the file  |
+| Resolve  | project, environment        | resolved graph | probes platform and toolchain |
+| Emit     | resolved graph, generator   | text           | writes one build file         |
+
+Describe executes the build file, but the build file is a description of a
+project, not a program of effects. Its evaluation returns a single value: the
+project. Helper forms may compute, but the only channel out of the stage is the
+returned value.
+
+Resolve consumes that value and produces another one. It is the only stage that
+may inspect the machine, and it does so through the platform and toolchain
+layers, whose answers become part of the resolved graph rather than ambient
+knowledge.
+
+Emit consumes the resolved graph and writes text. It performs no resolution. If
+an emitter discovers that it needs a fact absent from the graph, that is a
+defect in resolution and is repaired there, never worked around in the emitter.
+
+#+begin_example
+  lispmake.lisp
+       |
+       |  describe: read, evaluate, return one value
+       v
+    project ----------------+
+                            |  resolve: platform facts, toolchain answers,
+    environment ------------+           language rules, graph closure
+                            v
+                      resolved graph
+                            |
+                            |  emit: format for one executor
+                            v
+                   build.ninja or Makefile
+#+end_example
+
+* Rules that hold in every layer
+
+1. No layer reads or writes global or special state. Every input arrives as an
+   argument; every result is returned. There is no ambient current target, no
+   current output directory, no accumulated option list.
+2. Values are typed. A path is a pathname, an option is an object carrying a
+   meaning, an identifier is a symbol. Strings appear only at the boundary where
+   an emitter must print a command line.
+3. Resolution is complete before emission. Nothing is deferred to the executor.
+4. Output is deterministic. The same project and environment produce a
+   byte-identical build file, with rules in a defined order: topological over
+   target dependencies, then lexical within a group.
+5. Nothing is implicit. A project sees every default it inherits, and any
+   search path that exists was written down by the project.
+
+* Module boundaries
+
+Each layer answers one question and is ignorant of the answers to the others.
+
+| Layer     | Knows                                          | Ignores                          |
+|-----------+------------------------------------------------+----------------------------------|
+| Platform  | conventions of one operating system            | compilers and build executors    |
+| Toolchain | one concrete compiler driver and its options   | build executors                  |
+| Language  | how one language's sources become objects and  | operating systems, compilers,    |
+|           | links                                          | executors                        |
+| Generator | the syntax of one build executor               | how the graph was derived        |
+
+The three layers named in the specification, platform, language, and generator,
+are joined by the toolchain layer because compiler options are the one thing
+that belongs to neither the operating system nor the language nor the executor.
+Naming it as a layer keeps the other three clean.
+
+** Platform layer
+
+A platform value states the conventions of one operating system. It supplies
+file-name suffixes for object files, executables, static libraries, shared
+libraries, and, where the system distinguishes it, the import library that
+accompanies a shared library; the path separator; the conventions under which a
+shared library is located at run time; and the quoting a command word requires
+before the system's own command parser sees it.
+
+Generic functions, dispatched on the platform class:
+
+| Function                    | Returns                                     |
+|-----------------------------+---------------------------------------------|
+| object-suffix               | suffix string, for example ".o"             |
+| executable-suffix           | suffix string, empty where none is required |
+| static-library-suffix       | suffix string                               |
+| shared-library-suffix       | suffix string                               |
+| import-library-suffix       | suffix string, or nil                       |
+| path-separator              | the character, never a string               |
+| quote-command-word          | a word rendered safe for the system parser  |
+| shared-library-variables    | run-time search conventions, if any         |
+
+The layer must not choose optimisation levels, warning policy, language
+standards, or the spelling of any compiler option; those are toolchain
+decisions. It must not know the syntax of Ninja or of Make.
+
+Host platform identification lives here as a single function that reports the
+platform the running image belongs to.
+
+** Language layer
+
+A language value states how sources of one language become objects and how
+objects become a linked artifact. The initial population is C and C++, and the
+layer is the extension point for every language added afterwards.
+
+| Function                  | Returns                                            |
+|---------------------------+----------------------------------------------------|
+| source-extension          | extensions this language claims                    |
+| header-extension          | extensions treated as headers                      |
+| standard-designation      | recognised language standards, oldest first        |
+| compile-step              | the steps one source requires, each with an output |
+|                           | kind, not a file name                              |
+| link-step                 | the steps that turn objects into an artifact       |
+| dependency-strategy       | how header dependencies are discovered             |
+
+Language rules speak in abstract requests, never in flags. A C source compiled
+at standard C17 asks for an optimisation intent, a standard designation, a set
+of definitions and include directories; the toolchain renders those requests
+into words.
+
+Extension claims must not overlap. Two languages claiming one extension is an
+error at resolution time, not a silent precedence rule.
+
+** Toolchain layer
+
+A toolchain value is the result of interrogating one compiler driver: its
+identity, its family, its version, and its answers to capability questions.
+Interrogation happens once per resolution, and the answers live in the resolved
+graph, never in a global variable or a cache file.
+
+| Function             | Returns                                          |
+|----------------------+--------------------------------------------------|
+| discover             | a toolchain value for a designation, or an error |
+| identifier           | family and version                               |
+| supports-p           | whether a requested capability is available      |
+| option-words         | the words implementing one abstract request      |
+| render-compile-step  | words for one compile step                       |
+| render-link-step     | words for one link step                          |
+
+This layer alone knows the spelling "-O2", "-std=c17", "/std:c++20",
+"-Wl,--as-needed", or "-shared". Everything above it asks for an effect and
+receives words.
+
+** Generator layer
+
+A generator value is one build executor's syntax. The graph it receives is
+expressed in the executor-neutral vocabulary of rules, edges, and aggregates,
+so a new executor is a new class and new methods, with no edit to any earlier
+stage.
+
+| Function   | Purpose                                                |
+|------------+--------------------------------------------------------|
+| emit       | write the whole graph to a sink                        |
+| emit rule  | declared once per rule, or once per edge where the     |
+|            | executor has no rule concept                           |
+| escape     | render a literal in the executor's own syntax          |
+
+Two levels of quoting are involved and must remain distinct. The grammar of the
+executor escapes its metacharacters; the platform layer supplies the quoting
+the system's command parser requires. An emitter composes both and invents
+neither.
+
+The emitter also writes the aggregate that makes an unqualified invocation
+build every declared target, so that "build everything" requires no argument.
+
+* Source layout
+
+One file per module, one package per module.
+
+#+begin_example
+  source/
+    package.lisp
+    model.lisp
+    description.lisp
+    resolution.lisp
+    command-line.lisp
+    platform/
+      platform.lisp
+      windows.lisp
+      linux.lisp
+    toolchain/
+      toolchain.lisp
+      gnu.lisp
+    language/
+      language.lisp
+      c.lisp
+      c++.lisp
+    generator/
+      generator.lisp
+      ninja.lisp
+      makefile.lisp
+#+end_example
+
+Package names follow the path, for example lispmake.platform.windows and
+lispmake.generator.ninja. Permitted dependencies run one way only:
+
+| Module       | May depend on                          |
+|--------------+----------------------------------------|
+| model        | nothing                                |
+| platform     | model                                  |
+| toolchain    | model                                  |
+| language     | model                                  |
+| resolution   | model, platform, toolchain, language   |
+| generator    | model, platform                        |
+| description  | model                                  |
+| command-line | every module above                     |
+
+A language module must not require a generator; a generator must not require a
+language. Cyclic requirements fail the build of lispmake itself, which keeps the
+direction of the arrows honest.
+
+* Deliberate rejections
+
+- No cache of user-supplied variables. A project declares its options, and the
+  declaration is part of the project value.
+- No generator expressions. Nothing is resolved by the executor.
+- No ambient current target, current directory, or accumulated flags.
+- No implicit global library search paths. Every path is written by the project.
+- No stringly typed options. An option carries its meaning.
+- No re-reading of the build file after the describing stage ends.
+
+* Milestones, provisional
+
+1. Skeleton and one C executable: model, resolution, Ninja emitter, a real build
+   that produces a runnable program.
+2. Several sources, depfile-based header dependencies, C++ alongside C.
+3. Static and shared libraries, and dependencies between targets.
+4. Makefile emitter.
+5. A second platform verified end to end.
+
+* Questions for the operator
+
+1. Vocabulary. I propose "build target" for the declared unit and "artifact" for
+   a file it produces, reserving "target" for nothing by itself. Accept?
+2. C++ package name. The reader accepts lispmake.language.c++, but the symbol
+   invites escaping in shell contexts. Prefer lispmake.language.cxx?
+3. Scope of milestone 1. One C executable only, or C and C++ from the first
+   emitter, so the language layer is exercised by two implementations at once?
+4. System definition. ASDF ships with SBCL and is the ecosystem's own loader;
+   does that count as an external library, or must the system definition be
+   hand-rolled?
+5. Toolchains for the first milestone. This machine offers GNU-family drivers
+   through MinGW gcc and LLVM clang, and no MSVC. Confirm that MSVC support is
+   deferred, and that a resolved toolchain may be selected by designation rather
+   than by search order.
+6. Build directory. An explicit argument, defaulting to build/, in the project
+   root? Or a required argument with no default?
+7. Inspectability. Should the resolved graph be printable as Lisp, so that
+   resolution can be examined and tested without an executor?
