@@ -11,6 +11,8 @@ languages easier later.
 
 If you have any other questions now or later during the coding period ask me.
 
+Supported languages: C/C++, perl
+
 * Tools we use
 
 Version control system: JJ (under my account, use the main branch for milestones
