@@ -8,12 +8,12 @@ README.org. The governing specification is agents.org.
 
 * Status
 
-Two milestones are complete and verified. The first emitted one C executable,
-and Ninja built it into a program that runs. The second added compiler-written
-dependency files, a C++ language module, and a driver chosen by language, so one
-project now produces two programs from two languages. The design this document
-records stands unchanged; the omissions each milestone left are stated under
-Progress.
+Three milestones are complete and verified. The first emitted one C executable.
+The second added compiler-written dependency files, a C++ language module, and a
+driver chosen by language. The third added static and shared libraries and
+dependencies between build targets, so a project of five build targets builds two
+programs and the libraries that reach them. The design this document records
+stands unchanged; the omissions each milestone left are stated under Progress.
 
 * Architectural position
 
@@ -33,11 +33,12 @@ corrective is structural: three stages, each a function of values.
 
 A "build target" is the unit a project declares: something to be produced, with
 its sources, its language, its kind, and its dependencies upon other build
-targets. An "artifact" is a file produced for one: an object file, a static
-library, a shared library, an executable. The bare word "target" names neither
-and is not used, since other build systems give it both meanings at once. "Rule"
-and "edge" describe the resolved graph and follow the vocabulary of the
-executors.
+targets, named as strings so that declaration order carries no meaning. An
+"artifact" is a file produced for one: an executable, a static library, a shared
+library, or the import library that accompanies a shared library on a system that
+distinguishes the two. The bare word "target" names neither and is not used,
+since other build systems give it both meanings at once. "Rule" and "edge"
+describe the resolved graph and follow the vocabulary of the executors.
 
 The "host platform" is the system the lispmake process runs on. The "destination
 platform" is the system the artifacts are built for, and a project names it. When
@@ -61,7 +62,10 @@ returned value.
 Resolve consumes that value and produces another one. It is the only stage that
 may inspect the machine, and it does so through the platform and toolchain
 layers, whose answers become part of the resolved graph rather than ambient
-knowledge.
+knowledge. It also settles the order of the build targets, resolves each declared
+dependency by name, gathers the libraries a target reaches through its
+dependencies, and reports a dependency that is not declared, a dependency upon a
+program, or a cycle among them.
 
 Emit consumes the resolved graph and writes text. It performs no resolution. If
 an emitter discovers that it needs a fact absent from the graph, that is a
@@ -126,16 +130,20 @@ before the system's own command parser sees it.
 
 Generic functions, dispatched on the platform class:
 
-| Function                    | Returns                                     |
-|-----------------------------+---------------------------------------------|
-| object-suffix               | suffix string, for example ".o"             |
-| executable-suffix           | suffix string, empty where none is required |
-| static-library-suffix       | suffix string                               |
-| shared-library-suffix       | suffix string                               |
-| import-library-suffix       | suffix string, or nil                       |
-| path-separator              | the character, never a string               |
-| quote-command-word          | a word rendered safe for the system parser  |
-| shared-library-variables    | run-time search conventions, if any         |
+| Function                 | Returns                                           |
+|--------------------------+---------------------------------------------------|
+| object-suffix            | suffix string, for example ".o"                   |
+| executable-file-name     | the file name of a program called NAME            |
+| static-library-file-name | the file name of a static library called NAME     |
+| shared-library-file-name | the file name of a shared library called NAME     |
+| import-library-file-name | the file a consumer links, for that library NAME  |
+| quote-command-word       | a word rendered safe for the system parser        |
+
+File naming belongs to this layer because it is exactly where systems differ: a
+static library is an archive with a "lib" prefix and a ".a" suffix on the GNU
+systems, while Windows distinguishes a shared library from the import library an
+executable links against. Resolution asks for a file name and never assembles one
+from a prefix and a suffix of its own.
 
 The layer must not choose optimisation levels, warning policy, language
 standards, or the spelling of any compiler option; those are toolchain
@@ -186,14 +194,16 @@ identity, its family, its version, and its answers to capability questions.
 Interrogation happens once per resolution, and the answers live in the resolved
 graph, never in a global variable or a cache file.
 
-| Function             | Returns                                          |
-|----------------------+--------------------------------------------------|
-| discover             | a toolchain value for a designation, or an error |
-| identifier           | family and version                               |
-| supports-p           | whether a requested capability is available      |
-| option-words         | the words implementing one abstract request      |
-| render-compile-step  | words for one compile step                       |
-| render-link-step     | words for one link step                          |
+| Function                | Returns                                          |
+|-------------------------+--------------------------------------------------|
+| discover-toolchain      | a toolchain value for a designation, or an error |
+| toolchain-identifications | what each driver said about itself             |
+| compile-driver          | the program that compiles one language           |
+| link-driver             | the program that links one language              |
+| archive-driver          | the program that collects a static library       |
+| render-compile-step     | words for one compile step                       |
+| render-archive-step     | words for one archiving                          |
+| render-link-step        | words for one linking                            |
 
 This layer alone knows the spelling "-O2", "-std=c17", "/std:c++20",
 "-Wl,--as-needed", or "-shared". Everything above it asks for an effect and
@@ -423,6 +433,48 @@ Until then the platform layer holds the Windows module alone, resolution takes t
 host platform as the destination, and the command line reports an error on any
 other host.
 
+** Milestone 3: libraries and dependencies between build targets
+
+Complete and verified on Microsoft Windows.
+
+What the milestone established:
+
+- A build target is now one of three kinds: executable, static library, or shared
+  library. Resolution asks the platform for each kind's file name, so no naming
+  convention is assembled above the platform layer.
+- The toolchain gained an archiver, interrogated with the rest: ar for the GNU
+  Compiler Collection, llvm-ar for LLVM. Its self-description appears in the
+  emitted file's header beside the compilers'.
+- A static library is an archive edge. A shared library is a link edge carrying
+  -shared, and on Windows it produces the library and its import library as two
+  outputs of one edge, so a consumer can never link against a library that the
+  same graph did not build.
+- Dependencies are named as strings. Resolution orders the build targets, gathers
+  each target's libraries through its dependencies in link order, and reports an
+  undeclared dependency, a dependency upon a program, or a cycle by name.
+- The demonstration project is five build targets: two static libraries, the
+  second reached only through the first, a shared library, and two programs.
+
+Verification performed:
+
+| What                              | Result                               |
+|-----------------------------------+--------------------------------------|
+| Compilation of every file         | no warning, no note                  |
+| Ten edges from one emission       | every artifact produced, exit code 0 |
+| The two programs                  | expected output, exit code 0         |
+| The shared library at run time    | found beside the program             |
+| A transitively reached library    | its object, its archive, one relink  |
+| A C++ header                      | two objects, the library, one relink |
+| Declaration order reversed        | same graph, builds and runs          |
+| A cycle                           | error naming the chain               |
+| An undeclared dependency          | error naming both build targets      |
+| A dependency upon a program       | error naming both build targets      |
+| Two build targets of one name     | error naming the name                |
+
+Still deferred: usage requirements of a library, such as the include directories
+its consumers need, which today each project writes for itself; library
+versioning; the Makefile backend; and the six destination platforms.
+
 * Decisions
 
 The operator has ruled on every question this draft raised. Each ruling is
@@ -443,6 +495,10 @@ question.
    POSIX systems beneath posix.
 10. Destination platform: declared by the project, defaulting to the host
     platform.
+11. Dependency form: a build target names its dependencies as strings, which
+    resolution resolves, orders, and checks. Declaration order therefore carries
+    no meaning, and a cycle is reported rather than stumbled into. Adopted on my
+    recommendation, with the operator's instruction to proceed.
 
 Ruling 4 is narrow on purpose. ASDF loads lispmake; it does not shape it.
 Nothing in the three stages depends upon it, and a layer that came to depend on
