@@ -1,0 +1,24 @@
+;;;; System definition for lispmake.
+
+(defsystem "lispmake"
+  :description "A metabuild system whose build description language is Common Lisp."
+  :version "0.1.0"
+  :license "BSD"
+  :serial t
+  :components
+  ((:module "source"
+    :serial t
+    :components
+    ((:file "package")
+     (:file "model")
+     (:file "platform/platform")
+     (:file "platform/windows")
+     (:file "toolchain/toolchain")
+     (:file "toolchain/gnu")
+     (:file "language/language")
+     (:file "language/c")
+     (:file "resolution")
+     (:file "generator/generator")
+     (:file "generator/ninja")
+     (:file "description")
+     (:file "command-line")))))

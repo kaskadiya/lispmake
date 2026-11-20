@@ -1,0 +1,118 @@
+;;;; Package definitions for lispmake.
+;;;;
+;;;; One package per module, listed in dependency order: a package below may
+;;;; use only the packages above it. A module implemented in more than one file
+;;;; keeps one package for the module, and a file per platform, toolchain
+;;;; family, language, or executor subclasses in it.
+
+(defpackage #:lispmake.model
+  (:use #:common-lisp)
+  (:documentation
+   "The values exchanged between the stages and the layers. This package
+depends on nothing.")
+  (:export
+   #:project #:make-project #:project-p
+   #:project-name #:project-version #:project-toolchain #:project-build-targets
+   #:build-target #:make-build-target
+   #:build-target-name #:build-target-kind #:build-target-language
+   #:build-target-sources #:build-target-include-directories
+   #:build-target-definitions
+   #:compile-step #:make-compile-step
+   #:compile-step-source #:compile-step-output
+   #:compile-step-include-directories #:compile-step-definitions
+   #:link-step #:make-link-step
+   #:link-step-objects #:link-step-output
+   #:environment #:make-environment
+   #:environment-project-root #:environment-build-directory
+   #:environment-platform #:environment-toolchain
+   #:edge #:make-edge
+   #:edge-rule #:edge-outputs #:edge-inputs #:edge-command
+   #:resolved-graph #:make-resolved-graph
+   #:resolved-graph-rules #:resolved-graph-edges
+   #:resolved-graph-default-outputs))
+
+(defpackage #:lispmake.platform
+  (:use #:common-lisp)
+  (:documentation
+   "The conventions of one operating system: the file names it gives to
+artifacts, and the quoting its command parser requires. This package knows
+nothing of compilers or of build executors.")
+  (:export #:platform #:platform-designation
+           #:object-suffix #:executable-suffix #:quote-command-word
+           #:host-platform))
+
+(defpackage #:lispmake.platform.windows
+  (:use #:common-lisp #:lispmake.platform)
+  (:documentation "The conventions of Microsoft Windows.")
+  (:export #:windows-platform))
+
+(defpackage #:lispmake.toolchain
+  (:use #:common-lisp #:lispmake.model)
+  (:documentation
+   "Compiler drivers, their interrogation, and the option words that realise
+an abstract request. This package alone knows how an option is spelled.")
+  (:export #:toolchain #:toolchain-driver #:toolchain-identification
+           #:discover-toolchain #:render-compile-step #:render-link-step))
+
+(defpackage #:lispmake.toolchain.gnu
+  (:use #:common-lisp #:lispmake.model #:lispmake.toolchain)
+  (:documentation
+   "The GNU family: the GNU Compiler Collection and LLVM clang, which accept
+the same option words for the purposes of this milestone.")
+  (:export #:gnu-toolchain))
+
+(defpackage #:lispmake.language
+  (:use #:common-lisp)
+  (:documentation
+   "How sources of one language become objects and artifacts. This package
+knows nothing of operating systems, compilers, or build executors.")
+  (:export #:language #:language-designation
+           #:source-extensions #:header-extensions #:source-kind
+           #:make-language))
+
+(defpackage #:lispmake.language.c
+  (:use #:common-lisp #:lispmake.language)
+  (:documentation "The C language module.")
+  (:export #:c-language))
+
+(defpackage #:lispmake.resolution
+  (:use #:common-lisp #:lispmake.model #:lispmake.platform
+        #:lispmake.toolchain #:lispmake.language)
+  (:documentation
+   "Turning a project and an environment into a resolved graph, and writing
+that graph for inspection. The only stage that inspects the machine.")
+  (:export #:resolve #:write-resolved-graph))
+
+(defpackage #:lispmake.generator
+  (:use #:common-lisp)
+  (:documentation
+   "The protocol every build executor's backend implements. This package knows
+nothing of how the graph was derived.")
+  (:export #:generator #:generator-platform #:emit #:emit-rule #:emit-edge))
+
+(defpackage #:lispmake.generator.ninja
+  (:use #:common-lisp #:lispmake.model #:lispmake.platform #:lispmake.generator)
+  (:documentation "The Ninja backend.")
+  (:export #:ninja-generator))
+
+(defpackage #:lispmake.description
+  (:use #:common-lisp #:lispmake.model)
+  (:documentation
+   "The vocabulary in which a project writes lispmake.lisp, and the reading of
+that file into a project value.")
+  (:export #:declare-project #:declare-executable #:definition
+           #:describe-project))
+
+(defpackage #:lispmake-user
+  (:use #:common-lisp #:lispmake.description)
+  (:documentation
+   "The package in which a project's build description is evaluated."))
+
+(defpackage #:lispmake.command-line
+  (:use #:common-lisp #:lispmake.model #:lispmake.platform
+        #:lispmake.toolchain #:lispmake.language #:lispmake.description
+        #:lispmake.resolution #:lispmake.generator #:lispmake.generator.ninja)
+  (:documentation
+   "The command line interface: options, and the orchestration of the three
+stages.")
+  (:export #:main))
