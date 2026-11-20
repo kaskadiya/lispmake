@@ -8,8 +8,10 @@ README.org. The governing specification is agents.org.
 
 * Status
 
-Draft. No implementation exists. The repository holds the governing
-specification, the agent instructions, and this file.
+Milestone 1 is complete and verified: one C executable is described, resolved,
+and emitted as a Ninja build file, and Ninja builds it into a program that runs.
+The design this document records stands unchanged; the omissions the milestone
+required are stated under Progress.
 
 * Architectural position
 
@@ -280,6 +282,63 @@ direction of the arrows honest.
 3. Static and shared libraries, and dependencies between targets.
 4. Makefile emitter.
 5. A second platform verified end to end.
+
+* Progress
+
+** Milestone 1: one C executable
+
+Complete and verified on Microsoft Windows, with the GNU family driver reached
+through MinGW.
+
+What the milestone established:
+
+- The three stages exist as modules, one package each, with the dependency
+  directions given under Source layout: describe, resolve, emit.
+- A project declares one executable build target in C, with sources, include
+  directories, and compiler definitions. Resolution turns each source into a
+  compile edge and the build target into a link edge.
+- The graph carries the complete command words of every edge, so the Ninja rule
+  declares nothing but "command = $cmdline". That is the concrete form of the
+  rule that nothing is resolved by the executor.
+- Quoting is composed at emission: the platform renders each word for the
+  system's command parser, then the backend escapes that result for its own
+  syntax. Neither invents the other's escaping.
+- Paths inside the build file are relative to the build directory, so the depth
+  of the build directory is an input to resolution and any depth works.
+- The system definition is lispmake.asd, which the launcher loads through
+  asdf:load-asd. ASDF loads lispmake; nothing in the three layers depends on it.
+- The demonstration project is example/greeting: two C sources, one header
+  reached through an include directory, and a definition that changes the
+  program's output.
+
+Verification performed:
+
+| What                           | Result                                    |
+|--------------------------------+-------------------------------------------|
+| Compilation of every file      | no warning, no note                       |
+| Emission into build/           | build.ninja written                       |
+| Ninja in build/                | three edges, exit code 0                  |
+| The produced greeting.exe      | three lines of output, exit code 0        |
+| A second Ninja invocation      | no work to do                             |
+| Emission into out/build        | ../../ prefixes correct; builds and runs  |
+| --print-resolved-graph         | graph printed, no directory created       |
+| A missing source               | error naming the source and the target    |
+| A header among the sources     | error naming the header and the target    |
+| An unknown language            | error naming the designation              |
+| An unknown toolchain           | error naming the designation              |
+| A missing build description    | error naming the expected file            |
+| An unknown option              | error naming the option, exit code 1      |
+
+Deliberate omissions, each belonging to a later milestone:
+
+- The Linux platform module, and with it a POSIX launcher. This host offers no
+  POSIX shell to test against, and an untested module is worse than an absent
+  one.
+- The Makefile backend, at milestone 4.
+- Dependency files, language standards, optimisation, and library kinds. The
+  language module therefore carries extensions and classification only; the
+  rest of its protocol is written when a milestone needs it.
+- Dependencies between build targets, at milestone 3.
 
 * Decisions
 
