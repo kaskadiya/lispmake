@@ -5,15 +5,25 @@
 (defclass toolchain ()
   ()
   (:documentation
-   "One compiler driver, interrogated. One subclass per driver family."))
+   "One compiler family, interrogated. One subclass per family."))
 
-(defgeneric toolchain-driver (toolchain)
+(defgeneric toolchain-designation (toolchain)
   (:documentation
-   "The program name of the driver, as it must appear on a command line."))
+   "The keyword naming TOOLCHAIN, as a project names it."))
 
-(defgeneric toolchain-identification (toolchain)
+(defgeneric toolchain-identifications (toolchain)
   (:documentation
-   "The driver's self-description, as recorded during interrogation."))
+   "The self-description of every driver TOOLCHAIN may call, as an association
+list of language designation to string."))
+
+(defgeneric compile-driver (toolchain language)
+  (:documentation
+   "The program TOOLCHAIN compiles sources of LANGUAGE with. Which program a
+language requires is a fact about the toolchain, not about the language."))
+
+(defgeneric link-driver (toolchain language)
+  (:documentation
+   "The program TOOLCHAIN links artifacts of LANGUAGE with."))
 
 (defgeneric discover-toolchain (designation)
   (:documentation

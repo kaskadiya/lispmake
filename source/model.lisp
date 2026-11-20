@@ -23,16 +23,19 @@
   definitions)
 
 (defstruct compile-step
-  "One source to be translated into one object."
+  "One source to be translated into one object, in one language."
   source
   output
+  language
   include-directories
-  definitions)
+  definitions
+  depfile)
 
 (defstruct link-step
-  "Objects to be joined into one artifact."
+  "Objects to be joined into one artifact, for one language."
   objects
-  output)
+  output
+  language)
 
 (defstruct environment
   "The facts a resolution needs that the project does not declare."
@@ -43,14 +46,17 @@
 
 (defstruct edge
   "One node of the resolved graph: outputs from inputs, by one rule, with the
-complete command that produces them. An aggregate edge has no command."
+complete command that produces them. An aggregate edge has no command. A
+compile edge may name the dependency file its compiler writes."
   rule
   outputs
   inputs
-  command)
+  command
+  depfile)
 
 (defstruct resolved-graph
   "Everything an emitter needs, and nothing an emitter must decide."
   rules
   edges
-  default-outputs)
+  default-outputs
+  toolchain-identifications)

@@ -18,18 +18,19 @@ depends on nothing.")
    #:build-target-sources #:build-target-include-directories
    #:build-target-definitions
    #:compile-step #:make-compile-step
-   #:compile-step-source #:compile-step-output
+   #:compile-step-source #:compile-step-output #:compile-step-language
    #:compile-step-include-directories #:compile-step-definitions
+   #:compile-step-depfile
    #:link-step #:make-link-step
-   #:link-step-objects #:link-step-output
+   #:link-step-objects #:link-step-output #:link-step-language
    #:environment #:make-environment
    #:environment-project-root #:environment-build-directory
    #:environment-platform #:environment-toolchain
    #:edge #:make-edge
-   #:edge-rule #:edge-outputs #:edge-inputs #:edge-command
+   #:edge-rule #:edge-outputs #:edge-inputs #:edge-command #:edge-depfile
    #:resolved-graph #:make-resolved-graph
    #:resolved-graph-rules #:resolved-graph-edges
-   #:resolved-graph-default-outputs))
+   #:resolved-graph-default-outputs #:resolved-graph-toolchain-identifications))
 
 (defpackage #:lispmake.platform
   (:use #:common-lisp)
@@ -49,9 +50,11 @@ nothing of compilers or of build executors.")
 (defpackage #:lispmake.toolchain
   (:use #:common-lisp #:lispmake.model)
   (:documentation
-   "Compiler drivers, their interrogation, and the option words that realise
-an abstract request. This package alone knows how an option is spelled.")
-  (:export #:toolchain #:toolchain-driver #:toolchain-identification
+   "Compiler families, their interrogation, and the option words that realise
+an abstract request. This package alone knows how an option is spelled, and
+which driver program a language requires.")
+  (:export #:toolchain #:toolchain-designation #:toolchain-identifications
+           #:compile-driver #:link-driver
            #:discover-toolchain #:render-compile-step #:render-link-step))
 
 (defpackage #:lispmake.toolchain.gnu
@@ -68,12 +71,17 @@ the same option words for the purposes of this milestone.")
 knows nothing of operating systems, compilers, or build executors.")
   (:export #:language #:language-designation
            #:source-extensions #:header-extensions #:source-kind
-           #:make-language))
+           #:dependency-strategy #:make-language))
 
 (defpackage #:lispmake.language.c
   (:use #:common-lisp #:lispmake.language)
   (:documentation "The C language module.")
   (:export #:c-language))
+
+(defpackage #:lispmake.language.cxx
+  (:use #:common-lisp #:lispmake.language)
+  (:documentation "The C++ language module.")
+  (:export #:cxx-language))
 
 (defpackage #:lispmake.resolution
   (:use #:common-lisp #:lispmake.model #:lispmake.platform

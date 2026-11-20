@@ -17,3 +17,6 @@
 
 (defmethod header-extensions ((language c-language))
   '("h"))
+
+(defmethod dependency-strategy ((language c-language))
+  :compiler-depfile)

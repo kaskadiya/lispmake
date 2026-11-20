@@ -17,6 +17,7 @@
      (:file "toolchain/gnu")
      (:file "language/language")
      (:file "language/c")
+     (:file "language/cxx")
      (:file "resolution")
      (:file "generator/generator")
      (:file "generator/ninja")

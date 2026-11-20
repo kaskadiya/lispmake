@@ -32,6 +32,11 @@
              :header)
             (t :unrecognised)))))
 
+(defgeneric dependency-strategy (language)
+  (:documentation
+   "How header dependencies are discovered for LANGUAGE. :compiler-depfile when
+the compiler writes a dependency file beside the object it produces."))
+
 (defgeneric make-language (designation)
   (:documentation
    "Return the language module that DESIGNATION names.")
