@@ -129,4 +129,4 @@ that file into a project value.")
   (:documentation
    "The command line interface: options, and the orchestration of the three
 stages.")
-  (:export #:main))
+  (:export #:main #:start-executable))

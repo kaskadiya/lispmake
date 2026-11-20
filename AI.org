@@ -475,6 +475,27 @@ Still deferred: usage requirements of a library, such as the include directories
 its consumers need, which today each project writes for itself; library
 versioning; the Makefile backend; and the six destination platforms.
 
+** Packaging: a standalone executable image
+
+lispmake could be run only through a shell wrapper that loaded the system at
+every invocation. It can now also be saved as an image.
+
+- bin/save-executable.cmd runs bin/save-executable.lisp, which loads the system
+  and calls sb-ext:save-lisp-and-die with :executable t and the entry point
+  lispmake.command-line:start-executable. The image is written to
+  build/lispmake.exe, which the ignore rules already cover.
+- The image needs neither SBCL, nor ASDF, nor the source tree. Verified by
+  running it with the path reduced to the system directory alone.
+- Startup falls from about four hundred milliseconds to about one hundred,
+  measured over three runs of each.
+- The usage option was --help until this work, and is now --usage. An SBCL image
+  lets the runtime consume --help and --version before the tool sees the command
+  line, and one spelling that behaves identically in both entry points is worth
+  more than the familiar one that does not.
+- The image holds the code of the moment it was saved, so saving again belongs to
+  the edit cycle. The readme states that, since a stale image runs old code
+  without complaint.
+
 * Decisions
 
 The operator has ruled on every question this draft raised. Each ruling is

@@ -10,6 +10,11 @@
       (format *error-output* "lispmake: ~A~%" condition)
       1)))
 
+(defun start-executable ()
+  "Entry point of a saved image. The first element of the command line is the
+program itself, so the interface receives what follows it."
+  (sb-ext:exit :code (main (rest sb-ext:*posix-argv*))))
+
 (defun run (arguments)
   (multiple-value-bind (print-graph build-directory project-directory)
       (parse-arguments arguments)
@@ -71,7 +76,7 @@ directory, and the project directory."
                       (unless arguments
                         (error "The option --build-directory requires a directory."))
                       (setf build-directory (pop arguments)))
-                     ((string= argument "--help")
+                     ((string= argument "--usage")
                       (print-usage)
                       (sb-ext:exit :code 0))
                      ((and (> (length argument) 1)
@@ -90,4 +95,4 @@ directory, and the project directory."
   (format t "  --print-resolved-graph  write the resolved graph to standard output only~%")
   (format t "  --build-directory DIR   write the build file here, relative to the~%")
   (format t "                          project root (default: build)~%")
-  (format t "  --help                  write this message~%"))
+  (format t "  --usage                 write this message~%"))

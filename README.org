@@ -13,10 +13,13 @@ how to use it.
 * Requirements
 
 SBCL, Ninja, and a GNU-family compiler: gcc and g++ of the GNU Compiler
-Collection, or clang and clang++ of LLVM. Nothing else is required at run time.
+Collection, or clang and clang++ of LLVM.
 
-The launcher is bin/lispmake.cmd. Put that directory on the path, or call the
-launcher by its full path.
+Lispmake runs in one of two ways. bin/lispmake.cmd loads the system from this
+repository at every invocation, so it always runs the current source, and it
+needs SBCL. A saved executable image needs neither, and starts faster; see A
+standalone executable. Ninja and the compiler are needed by the builds either
+way.
 
 * Writing a build description
 
@@ -100,11 +103,33 @@ From inside the project directory, the directory argument may be omitted.
 |------------------------+--------------------------------------------------|
 | --print-resolved-graph | write the resolved graph to standard output only |
 | --build-directory DIR  | write the build file here, relative to the root  |
-| --help                 | write a usage message                            |
+| --usage                | write a usage message                            |
 
 =--print-resolved-graph= is the way to see what lispmake decided before an
 executor is involved: every edge, its inputs and outputs, and the complete
 command that performs it.
+
+** A standalone executable
+
+Loading the system at every invocation costs about four hundred milliseconds
+before lispmake has read anything. Saving an image removes that cost, and
+removes the requirements with it.
+
+#+begin_example
+  bin\save-executable.cmd             write build\lispmake.exe
+  build\lispmake.exe path\to\project  use it
+#+end_example
+
+The saved image contains the compiled system, so it needs neither SBCL, nor
+ASDF, nor this repository at run time; it can be copied elsewhere and run there.
+It starts in about a hundred milliseconds and occupies about forty megabytes.
+
+Two consequences are worth knowing. The image holds the code as it was when it
+was saved, so it must be saved again after any change to the source, or it will
+keep running the old code. And because it is an SBCL image, the runtime consumes
+its own options before lispmake sees the command line, so =--help= and
+=--version= report the runtime rather than the tool; the tool's own option is
+=--usage=.
 
 * The generated file
 
