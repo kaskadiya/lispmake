@@ -1,4 +1,4 @@
-;;;; The toolchain layer: compiler drivers and the words they accept.
+;;;; The toolchain layer: compiler families and the words they accept.
 
 (in-package #:lispmake.toolchain)
 
@@ -14,7 +14,7 @@
 (defgeneric toolchain-identifications (toolchain)
   (:documentation
    "The self-description of every driver TOOLCHAIN may call, as an association
-list of language designation to string."))
+list of language designation, and :archive for the archiver, to string."))
 
 (defgeneric compile-driver (toolchain language)
   (:documentation
@@ -24,6 +24,10 @@ language requires is a fact about the toolchain, not about the language."))
 (defgeneric link-driver (toolchain language)
   (:documentation
    "The program TOOLCHAIN links artifacts of LANGUAGE with."))
+
+(defgeneric archive-driver (toolchain)
+  (:documentation
+   "The program TOOLCHAIN collects static libraries with."))
 
 (defgeneric discover-toolchain (designation)
   (:documentation
@@ -37,6 +41,12 @@ names one family exactly; there is no search order among candidates.")
    "Return the command words that perform STEP with TOOLCHAIN. The words are
 unquoted; quoting belongs to the emitter that composes a command line."))
 
+(defgeneric render-archive-step (toolchain step)
+  (:documentation
+   "Return the command words that perform STEP, an archiving, with TOOLCHAIN,
+unquoted."))
+
 (defgeneric render-link-step (toolchain step)
   (:documentation
-   "Return the command words that perform STEP with TOOLCHAIN, unquoted."))
+   "Return the command words that perform STEP, a linking, with TOOLCHAIN,
+unquoted."))

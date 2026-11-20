@@ -10,6 +10,7 @@
 (defclass gnu-toolchain (toolchain)
   ((designation :initarg :designation :reader toolchain-designation)
    (drivers :initarg :drivers :reader toolchain-drivers)
+   (archiver :initarg :archiver :reader archiver-program)
    (identifications :initarg :identifications
                     :reader toolchain-identifications))
   (:documentation
@@ -22,23 +23,34 @@
   (interrogate :clang))
 
 (defun drivers-of-designation (designation)
-  "Return the driver program of each language for DESIGNATION."
+  "Return the compiler and linker program of each language for DESIGNATION."
   (case designation
     (:gcc '((:c . "gcc") (:cxx . "g++")))
     (:clang '((:c . "clang") (:cxx . "clang++")))
     (t nil)))
 
+(defun archiver-of-designation (designation)
+  "Return the archiver of DESIGNATION. The LLVM family keeps its own."
+  (case designation
+    (:gcc "ar")
+    (:clang "llvm-ar")
+    (t nil)))
+
 (defun interrogate (designation)
-  "Run every driver DESIGNATION may call once, and record what each said."
-  (let ((drivers (drivers-of-designation designation)))
+  "Run every program DESIGNATION may call once, and record what each said."
+  (let ((drivers (drivers-of-designation designation))
+        (archiver (archiver-of-designation designation)))
     (unless drivers
       (error "The toolchain ~S names no driver." designation))
     (make-instance 'gnu-toolchain
                    :designation designation
                    :drivers drivers
+                   :archiver archiver
                    :identifications
-                   (loop for (language . driver) in drivers
-                         collect (cons language (version-line driver))))))
+                   (append
+                    (loop for (language . driver) in drivers
+                          collect (cons language (version-line driver)))
+                    (list (cons :archive (version-line archiver)))))))
 
 (defun version-line (driver)
   "Return the first line of DRIVER's self-description."
@@ -66,6 +78,9 @@
 (defmethod link-driver ((toolchain gnu-toolchain) language)
   (compile-driver toolchain language))
 
+(defmethod archive-driver ((toolchain gnu-toolchain))
+  (archiver-program toolchain))
+
 (defmethod render-compile-step ((toolchain gnu-toolchain) (step compile-step))
   (append (list (compile-driver toolchain (compile-step-language step))
                 "-c"
@@ -75,9 +90,18 @@
           (dependency-words (compile-step-depfile step))
           (list "-o" (compile-step-output step))))
 
+(defmethod render-archive-step ((toolchain gnu-toolchain) (step archive-step))
+  (append (list (archive-driver toolchain)
+                "rcs"
+                (archive-step-output step))
+          (archive-step-objects step)))
+
 (defmethod render-link-step ((toolchain gnu-toolchain) (step link-step))
   (append (list (link-driver toolchain (link-step-language step)))
           (link-step-objects step)
+          (link-step-libraries step)
+          (shared-library-words step)
+          (import-library-words step)
           (list "-o" (link-step-output step))))
 
 (defun include-directory-words (directories)
@@ -96,3 +120,13 @@
   "Ask the compiler for a dependency file, written to DEPFILE."
   (when depfile
     (list "-MMD" "-MF" depfile)))
+
+(defun shared-library-words (step)
+  (when (eq (link-step-kind step) :shared-library)
+    (list "-shared")))
+
+(defun import-library-words (step)
+  "Ask the linker to write the import library that consumers link against."
+  (let ((import-library (link-step-import-library step)))
+    (when import-library
+      (list (format nil "-Wl,--out-implib,~A" import-library)))))

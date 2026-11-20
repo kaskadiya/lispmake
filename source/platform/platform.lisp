@@ -15,9 +15,22 @@
   (:documentation
    "The file name suffix PLATFORM gives to an object file."))
 
-(defgeneric executable-suffix (platform)
+(defgeneric executable-file-name (platform name)
   (:documentation
-   "The file name suffix PLATFORM gives to an executable, possibly empty."))
+   "The file name PLATFORM gives to the executable called NAME."))
+
+(defgeneric static-library-file-name (platform name)
+  (:documentation
+   "The file name PLATFORM gives to the static library called NAME."))
+
+(defgeneric shared-library-file-name (platform name)
+  (:documentation
+   "The file name PLATFORM gives to the shared library called NAME."))
+
+(defgeneric import-library-file-name (platform name)
+  (:documentation
+   "The file name PLATFORM gives to the library an executable links against in
+order to use the shared library called NAME."))
 
 (defgeneric quote-command-word (platform word)
   (:documentation

@@ -16,13 +16,16 @@ depends on nothing.")
    #:build-target #:make-build-target
    #:build-target-name #:build-target-kind #:build-target-language
    #:build-target-sources #:build-target-include-directories
-   #:build-target-definitions
+   #:build-target-definitions #:build-target-dependencies
    #:compile-step #:make-compile-step
    #:compile-step-source #:compile-step-output #:compile-step-language
    #:compile-step-include-directories #:compile-step-definitions
    #:compile-step-depfile
+   #:archive-step #:make-archive-step
+   #:archive-step-objects #:archive-step-output
    #:link-step #:make-link-step
    #:link-step-objects #:link-step-output #:link-step-language
+   #:link-step-libraries #:link-step-kind #:link-step-import-library
    #:environment #:make-environment
    #:environment-project-root #:environment-build-directory
    #:environment-platform #:environment-toolchain
@@ -38,9 +41,10 @@ depends on nothing.")
    "The conventions of one operating system: the file names it gives to
 artifacts, and the quoting its command parser requires. This package knows
 nothing of compilers or of build executors.")
-  (:export #:platform #:platform-designation
-           #:object-suffix #:executable-suffix #:quote-command-word
-           #:host-platform))
+  (:export #:platform #:platform-designation #:object-suffix
+           #:executable-file-name #:static-library-file-name
+           #:shared-library-file-name #:import-library-file-name
+           #:quote-command-word #:host-platform))
 
 (defpackage #:lispmake.platform.windows
   (:use #:common-lisp #:lispmake.platform)
@@ -54,8 +58,9 @@ nothing of compilers or of build executors.")
 an abstract request. This package alone knows how an option is spelled, and
 which driver program a language requires.")
   (:export #:toolchain #:toolchain-designation #:toolchain-identifications
-           #:compile-driver #:link-driver
-           #:discover-toolchain #:render-compile-step #:render-link-step))
+           #:compile-driver #:link-driver #:archive-driver
+           #:discover-toolchain #:render-compile-step #:render-archive-step
+           #:render-link-step))
 
 (defpackage #:lispmake.toolchain.gnu
   (:use #:common-lisp #:lispmake.model #:lispmake.toolchain)
@@ -108,8 +113,9 @@ nothing of how the graph was derived.")
   (:documentation
    "The vocabulary in which a project writes lispmake.lisp, and the reading of
 that file into a project value.")
-  (:export #:declare-project #:declare-executable #:definition
-           #:describe-project))
+  (:export #:declare-project #:declare-executable
+           #:declare-static-library #:declare-shared-library
+           #:definition #:describe-project))
 
 (defpackage #:lispmake-user
   (:use #:common-lisp #:lispmake.description)

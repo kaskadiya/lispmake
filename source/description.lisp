@@ -14,17 +14,38 @@
                 :build-targets build-targets))
 
 (defun declare-executable (name &key (language :c) sources include-directories
-                                     definitions)
-  "Return an executable build target, to be listed among a project's build
-targets. SOURCES are paths relative to the project root."
+                                     definitions dependencies)
+  "Return an executable build target. DEPENDENCIES are the names of the library
+build targets it links against."
+  (declare-build-target name :executable language sources include-directories
+                        definitions dependencies))
+
+(defun declare-static-library (name &key (language :c) sources include-directories
+                                     definitions dependencies)
+  "Return a static library build target, produced by archiving its objects."
+  (declare-build-target name :static-library language sources include-directories
+                        definitions dependencies))
+
+(defun declare-shared-library (name &key (language :c) sources include-directories
+                                     definitions dependencies)
+  "Return a shared library build target, produced by linking its objects."
+  (declare-build-target name :shared-library language sources include-directories
+                        definitions dependencies))
+
+(defun declare-build-target (name kind language sources include-directories
+                                  definitions dependencies)
+  "Return a build target of KIND. SOURCES are paths relative to the project
+root; DEPENDENCIES are names of library build targets of the same project."
   (check-type name string)
   (check-type sources list)
+  (check-type dependencies list)
   (make-build-target :name name
-                     :kind :executable
+                     :kind kind
                      :language language
                      :sources sources
                      :include-directories include-directories
-                     :definitions definitions))
+                     :definitions definitions
+                     :dependencies dependencies))
 
 (defun definition (name &optional value)
   "Return a compiler definition: NAME, with an optional VALUE."

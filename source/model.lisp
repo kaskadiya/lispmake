@@ -14,13 +14,16 @@
   build-targets)
 
 (defstruct build-target
-  "One declared unit of production."
+  "One declared unit of production. DEPENDENCIES are the names of the build
+targets this one links against, resolved by name so that declaration order does
+not matter."
   name
   kind
   language
   sources
   include-directories
-  definitions)
+  definitions
+  dependencies)
 
 (defstruct compile-step
   "One source to be translated into one object, in one language."
@@ -31,11 +34,21 @@
   definitions
   depfile)
 
-(defstruct link-step
-  "Objects to be joined into one artifact, for one language."
+(defstruct archive-step
+  "Objects to be collected into one static library."
   objects
+  output)
+
+(defstruct link-step
+  "Objects and libraries to be joined into one artifact, for one language. An
+import library is named only where the platform distinguishes it from the
+shared library itself."
+  objects
+  libraries
   output
-  language)
+  language
+  kind
+  import-library)
 
 (defstruct environment
   "The facts a resolution needs that the project does not declare."

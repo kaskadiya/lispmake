@@ -8,6 +8,6 @@ void greeting_print(void)
     int index;
 
     for (index = 0; index < GREETING_REPETITIONS; index++) {
-        printf("%s\n", MESSAGE_TEXT);
+        printf("%s\n", message_text());
     }
 }
