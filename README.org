@@ -1,0 +1,164 @@
+#+title: lispmake
+#+author: Cascadia
+
+lispmake is a metabuild system. A project describes itself in Lisp, in a file
+named lispmake.lisp, and lispmake translates that description into the language
+of a build executor, Ninja by default. Lisp is the build description language,
+so a project states how it is built in the language it is already written in,
+without learning a second configuration syntax.
+
+The design and its record are in AI.org. This file states what lispmake is, and
+how to use it.
+
+* Requirements
+
+SBCL, Ninja, and a GNU-family compiler: gcc and g++ of the GNU Compiler
+Collection, or clang and clang++ of LLVM. Nothing else is required at run time.
+
+The launcher is bin/lispmake.cmd. Put that directory on the path, or call the
+launcher by its full path.
+
+* Writing a build description
+
+** The smallest project
+
+A source file, source/main.c:
+
+#+begin_src c
+  #include <stdio.h>
+
+  int main(void)
+  {
+      printf("Hello, world.\n");
+      return 0;
+  }
+#+end_src
+
+And beside it, lispmake.lisp:
+
+#+begin_src lisp
+  (declare-project "hello"
+    :toolchain :gcc
+    :build-targets
+    (list
+     (declare-executable "hello"
+       :language :c
+       :sources (list "source/main.c"))))
+#+end_src
+
+The build description is ordinary Lisp. Its last form must evaluate to a
+project; anything before it may compute what the description needs.
+
+** The declaration vocabulary
+
+| Form                   | Keys                                             |
+|------------------------+--------------------------------------------------|
+| declare-project        | :name, :version, :toolchain, :build-targets      |
+| declare-executable     | :language, :sources, :include-directories,       |
+|                        | :definitions, :dependencies                      |
+| declare-static-library | the same keys as declare-executable              |
+| declare-shared-library | the same keys as declare-executable              |
+| definition             | a name, and an optional value                    |
+
+The toolchain is :gcc or :clang. The language is :c or :cxx.
+
+The :sources and :include-directories keys hold paths relative to the project
+root, written as strings. Headers are not listed among sources: they are found
+through the compiler's own dependency files, so an edit to a header rebuilds
+exactly the objects that include it, and nothing else.
+
+The :definitions key holds compiler definitions, each built by =definition=. A
+definition with a value produces -DNAME=VALUE; without one, -DNAME.
+
+The :dependencies key holds the names of library build targets that this one
+links against. Declaration order carries no meaning: a build target may be
+declared before the libraries it depends on. A dependency may name only a
+library, never a program, and a cycle is reported rather than resolved.
+
+** The three kinds of build target
+
+An executable produces a program. A static library collects its objects into an
+archive. A shared library links its objects into a library, and on Windows into
+the import library that consumers link against as well, both from one edge, so a
+consumer can never link against a library the build did not produce.
+
+* Running lispmake
+
+From anywhere, naming the project directory:
+
+#+begin_example
+  bin\lispmake.cmd path\to\project     write path\to\project\build\build.ninja
+  ninja -C path\to\project\build        compile and link
+  path\to\project\build\hello.exe       run the program
+#+end_example
+
+From inside the project directory, the directory argument may be omitted.
+
+** Options
+
+| Option                 | Effect                                           |
+|------------------------+--------------------------------------------------|
+| --print-resolved-graph | write the resolved graph to standard output only |
+| --build-directory DIR  | write the build file here, relative to the root  |
+| --help                 | write a usage message                            |
+
+=--print-resolved-graph= is the way to see what lispmake decided before an
+executor is involved: every edge, its inputs and outputs, and the complete
+command that performs it.
+
+* The generated file
+
+The build file is written to build/build.ninja unless =--build-directory= says
+otherwise. It is regenerated from the description, so it is not a file to edit.
+Its header records the toolchain that produced it.
+
+Nothing is left for the executor to decide: every command line appears in full,
+with the paths already resolved and quoted for the platform. That is why the
+generated file contains no expressions, no macros, and no variables beyond one
+binding per edge.
+
+* The demonstration project
+
+example/announcement declares five build targets: a message library, a
+greeting library that depends on it, a shared farewell library, and the two
+programs greet and depart. Three edges from its generated file:
+
+#+begin_example
+  build greet.exe: link obj/source/main.o libgreeting.a libmessage.a
+  build libfarewell.dll libfarewell.dll.a: link obj/source/farewell.o
+  build depart.exe: link obj/source/farewell_main.o libfarewell.dll.a
+#+end_example
+
+The greet program reaches libmessage.a only through its dependency on the
+greeting library. File names carry the conventions of the platform, because
+resolution asks the platform for each name rather than assembling one.
+
+* Diagnostics
+
+lispmake names what is wrong, and exits with status 1:
+
+- a dependency that is not declared, naming both build targets
+- a dependency upon a program
+- a cycle among build targets, drawn out as a chain
+- two build targets of one name
+- two sources that would share one object
+- a header listed among sources
+- a source that does not exist
+- a language or a toolchain that is not defined
+- an absolute path where a relative path is required
+- a directory that holds no lispmake.lisp
+
+* Current limits
+
+Windows is the only platform with a module so far; the destination platforms the
+specification names are served as their modules are written. Ninja is the only
+backend. C and C++ are the only languages.
+
+A library states no usage requirements yet, so a program that includes a
+library's header lists that include directory itself. Shared libraries are not
+versioned. Optimisation, warning policy, and language standards are not yet
+expressible. The Makefile backend is not yet written.
+
+* License
+
+BSD.
