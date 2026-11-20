@@ -23,6 +23,7 @@ and no other choice).
 Documentation: org-mode (we use org-mode instead of markdown. Do not polute README.org
 with project information that shouldnt be in a readme file (for example progression
 of some rewritre etc) for stuff like that use AI.org).
+Platforms: Windows, MacOS, Linux, AIX, Solaris, BSD
 
 * License
 
