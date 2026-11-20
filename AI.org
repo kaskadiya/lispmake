@@ -8,10 +8,12 @@ README.org. The governing specification is agents.org.
 
 * Status
 
-Milestone 1 is complete and verified: one C executable is described, resolved,
-and emitted as a Ninja build file, and Ninja builds it into a program that runs.
-The design this document records stands unchanged; the omissions the milestone
-required are stated under Progress.
+Two milestones are complete and verified. The first emitted one C executable,
+and Ninja built it into a program that runs. The second added compiler-written
+dependency files, a C++ language module, and a driver chosen by language, so one
+project now produces two programs from two languages. The design this document
+records stands unchanged; the omissions each milestone left are stated under
+Progress.
 
 * Architectural position
 
@@ -190,6 +192,12 @@ clang, on the platforms this project begins with. MSVC is deferred by ruling,
 and one class per family keeps that addition confined to this layer when it
 arrives.
 
+A family holds one driver per language: gcc compiles C and g++ compiles C++,
+clang and clang++ likewise. Which program a language requires is a fact about
+the toolchain, so no language module names a driver. Interrogation runs every
+driver the family may call, once, at resolution; the answers become part of the
+resolved graph and appear in the emitted file's header.
+
 ** Generator layer
 
 A generator value is one build executor's syntax. The graph it receives is
@@ -339,6 +347,50 @@ Deliberate omissions, each belonging to a later milestone:
   language module therefore carries extensions and classification only; the
   rest of its protocol is written when a milestone needs it.
 - Dependencies between build targets, at milestone 3.
+
+** Milestone 2: dependency files and C++
+
+Complete and verified on Microsoft Windows, with both families available to
+interrogation.
+
+What the milestone established:
+
+- The language layer states how header dependencies are discovered, and the
+  toolchain renders that statement into the flags that realise it. Neither layer
+  names the other's terms.
+- A compile edge carries the dependency file its compiler will write, and the
+  Ninja backend declares it, so an incremental build follows headers rather than
+  only the sources a project lists.
+- The C++ language module exists with its own extensions, and the toolchain
+  chooses the driver by language: gcc and clang compile C, g++ and clang++
+  compile C++. No language module names a program.
+- Interrogation covers every driver a family may call, once, and the answers
+  travel in the graph and appear in the emitted file's header.
+- Output collisions are detected at resolution, so two sources of one name in
+  one directory cannot share an object silently, and two build targets of one
+  name cannot share an artifact.
+- The demonstration project is example/announcement: one C build target of two
+  sources and one C++ build target of two sources, in one project, producing two
+  executables from one invocation. It replaced example/greeting.
+
+Verification performed:
+
+| What                                 | Result                                  |
+|--------------------------------------+-----------------------------------------|
+| Compilation of every file            | no warning, no note                     |
+| Both build targets from one emission | two executables, exit code 0            |
+| Both programs run                    | expected output, exit code 0            |
+| A header one source includes         | one object and one link rebuilt         |
+| A header two C sources include       | two objects and one link, no C++ work   |
+| A header two C++ sources include     | two objects and one link, no C work     |
+| Dependency files after the build     | consumed and removed by Ninja           |
+| --print-resolved-graph               | graph with depfiles and both identities |
+| Two sources sharing a stem           | error naming the shared object          |
+| Designating clang instead of gcc     | clang builds and runs the program       |
+
+Still deferred: the Makefile backend, the Linux platform module, dependencies
+between build targets, and the parts of the language protocol that concern
+language standards, optimisation, and library kinds.
 
 * Decisions
 
