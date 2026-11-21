@@ -18,9 +18,9 @@ the specification changes, this file follows, and `agents.org` remains the autho
   work is committed on its own branch and merged into `main` afterwards.
 - Documentation is org-mode. `README.org` is a readme and holds nothing else.
   Progress notes, rewrite history, and status belong in `AI.org`.
-- The destination platforms are Windows, macOS, Linux, AIX, Solaris, and BSD.
-  The platform layer is what makes each of them a module; no other layer names
-  one.
+- The destination platforms are Windows, Void Linux, AIX 4.3, Solaris 2.6, and
+  NetBSD. The platform layer is what makes each of them a module; no other layer
+  names one.
 - The license is BSD.
 - Every name chosen — file, directory, script, function, variable, class, commit,
   branch — uses precise professional vocabulary, in the register of written

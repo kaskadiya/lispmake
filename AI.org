@@ -20,7 +20,7 @@ seventh added Lisp, whose product is a fasl for a library and a saved executable
 image for a program, which is what made one language state two forms.
 
 The specification names five supported languages, C, C++, Perl, Java, and Lisp,
-and six destination platforms. All five languages are implemented; of the
+and five destination platforms. All five languages are implemented; of the
 platforms, only Windows is. The design this document records stands unchanged
 apart from one boundary amendment, stated under Module boundaries. The omissions
 each milestone left are stated under Progress.
@@ -186,16 +186,22 @@ decisions. It must not know the syntax of Ninja or of Make.
 Host platform identification lives here as a single function that reports the
 platform the running image belongs to.
 
-The destination platforms are Windows, macOS, Linux, AIX, Solaris, and BSD.
-Windows stands apart: drive letters, its own command parser, and its own suffix
-conventions. The other five agree in everything this layer is responsible for, so
-they share an intermediate class and each overrides only what its own system does
-differently: AIX links shared objects out of archives, Solaris versions its
-shared objects, and the BSD systems differ on particular linker flags. The
-hierarchy is therefore platform, then windows and posix beneath it, then the five
-POSIX systems beneath posix. A POSIX system that turns out to differ in a way
-posix cannot carry moves up beside windows rather than bending the intermediate
-class.
+The destination platforms are Windows, Void Linux, AIX 4.3, Solaris 2.6, and
+NetBSD, each named as the specification names it. Windows stands apart: drive
+letters, its own command parser, and its own suffix conventions. The other four
+agree in everything this layer is responsible for, so they share an intermediate
+class and each overrides only what its own system does differently: AIX links
+shared objects out of archives, Solaris versions its shared objects, and NetBSD
+differs on particular linker flags. The hierarchy is therefore platform, then
+windows and posix beneath it, then the four POSIX systems beneath posix. A POSIX
+system that turns out to differ in a way posix cannot carry moves up beside
+windows rather than bending the intermediate class.
+
+Two of the systems are named with a version, and the conventions of the version
+named are the ones this layer states, because they are the ones a project is
+built against. BSD is named without one, and is realised as NetBSD by the
+operator's ruling, so the layer states the conventions common to the NetBSD line
+rather than one release's.
 
 ** Language layer
 
@@ -341,11 +347,10 @@ One file per module, one package per module.
       platform.lisp
       posix.lisp
       windows.lisp
-      linux.lisp
-      macos.lisp
+      void-linux.lisp
       aix.lisp
       solaris.lisp
-      bsd.lisp
+      netbsd.lisp
     toolchain/
       toolchain.lisp
       gnu.lisp
@@ -408,7 +413,9 @@ direction of the arrows honest.
 5. Perl: a staged module tree and a staged program, with no compiler involved.
 6. Java: a whole build target translated in one pass and packaged as one jar.
 7. Lisp: a fasl tree for a library, and a saved image for a program.
-8. The remaining destination platforms verified end to end.
+8. The remaining destination platforms, in the order they can be verified:
+   Void Linux and NetBSD under emulation, then AIX 4.3 and Solaris 2.6, whose
+   media are not freely obtainable.
 
 The order was confirmed by the operator three times: the library milestone
 precedes the platform milestone, so that library conventions are settled
@@ -826,6 +833,35 @@ Still deferred: a Lisp dependency, which is a load path; usage requirements in
 general; library versioning; language standards and optimisation; the remaining
 platforms; and any notion of installing anything outside the build directory.
 
+** Specification change: the destination platforms, revised
+
+The governing specification now names Windows, Void Linux, AIX 4.3, Solaris 2.6,
+and NetBSD. macOS is withdrawn: it cannot be emulated, its media require Apple
+hardware, and a platform that cannot be verified cannot be promised. Linux is
+named as one distribution, which fixes the package manager and the C library a
+project built for it may assume. Two systems are named with a version, and those
+versions are old enough that their conventions are the point of naming them. BSD
+is realised as NetBSD by the operator's ruling.
+
+Verification by emulation becomes part of the work. The host runs QEMU, and each
+machine is built with a serial console, no display, and the smallest memory the
+system will boot in.
+
+| System      | State                                              |
+|-------------+----------------------------------------------------|
+| Void Linux  | media obtained; guest to be installed and verified |
+| NetBSD      | media obtained; guest to be installed and verified |
+| AIX 4.3     | media not freely obtainable; unverifiable here     |
+| Solaris 2.6 | media not freely obtainable; unverifiable here     |
+
+The last two raise a question the design has not answered. lispmake is written
+in Lisp and needs an implementation to run in; SBCL has no port to AIX and none
+maintained to Solaris 2.6. Either those systems are destinations only, whose
+artifacts are emitted from a host that runs lispmake and never built by it
+running there, or an implementation that does exist on them must be added, and
+no layer but the one that runs the tool may care which. The question is recorded
+under Open.
+
 * Decisions
 
 The operator has ruled on every question this draft raised. Each ruling is
@@ -841,9 +877,9 @@ question.
 6. Build directory: an argument defaulting to build/ in the project root.
 7. Inspectability: the resolved graph is printable, behind a flag.
 8. Destination platforms: Windows, macOS, Linux, AIX, Solaris, and BSD, one
-   module per system.
+   module per system. Superseded by ruling 19.
 9. Platform hierarchy: platform, then windows and posix beneath it, then the five
-   POSIX systems beneath posix.
+   POSIX systems beneath posix. The count becomes four under ruling 19.
 10. Destination platform: declared by the project, defaulting to the host
     platform.
 11. Dependency form: a build target names its dependencies as strings, which
@@ -864,6 +900,8 @@ question.
     executable image saved from SBCL where it is a program.
 18. Toolchains: a project declares the families it permits, as a list, and each
     language present is served by exactly one of them.
+19. Platforms, revised: Windows, Void Linux, AIX 4.3, Solaris 2.6, and NetBSD.
+    macOS is withdrawn from the specification, and BSD is realised as NetBSD.
 
 Ruling 4 is narrow on purpose. ASDF loads lispmake; it does not shape it.
 Nothing in the three stages depends upon it, and a layer that came to depend on
@@ -892,3 +930,10 @@ the language states what a dependency means to it, or the project writes the
 path for each of its build targets; the first keeps the description smaller and
 the second keeps the layer thinner. Until it is ruled, a Java or Lisp build
 target refuses a dependency rather than accepting one in silence.
+
+A third waits for the platform milestone. If AIX 4.3 and Solaris 2.6 are
+destinations only, a platform module states their conventions and no build runs
+there, which makes them verifiable by reading the emitted file and by nothing
+else. If lispmake must run on them, an implementation other than SBCL is needed,
+and the choice of implementation becomes a decision of this document rather than
+an accident of what happens to be installed on the host.
