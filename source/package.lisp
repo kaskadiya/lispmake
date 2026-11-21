@@ -28,7 +28,7 @@ depends on nothing.")
    #:link-step-libraries #:link-step-kind #:link-step-import-library
    #:environment #:make-environment
    #:environment-project-root #:environment-build-directory
-   #:environment-platform #:environment-toolchain
+   #:environment-platform #:environment-toolchain-designation
    #:edge #:make-edge
    #:edge-rule #:edge-outputs #:edge-inputs #:edge-command #:edge-depfile
    #:resolved-graph #:make-resolved-graph
@@ -44,7 +44,7 @@ nothing of compilers or of build executors.")
   (:export #:platform #:platform-designation #:object-suffix
            #:executable-file-name #:static-library-file-name
            #:shared-library-file-name #:import-library-file-name
-           #:quote-command-word #:host-platform))
+           #:quote-command-word #:copy-command-words #:host-platform))
 
 (defpackage #:lispmake.platform.windows
   (:use #:common-lisp #:lispmake.platform)
@@ -76,12 +76,18 @@ the same option words for the purposes of this milestone.")
 knows nothing of operating systems, compilers, or build executors.")
   (:export #:language #:language-designation
            #:source-extensions #:header-extensions #:source-kind
-           #:dependency-strategy #:make-language))
+           #:dependency-strategy #:production-kind #:make-language))
 
 (defpackage #:lispmake.language.c
   (:use #:common-lisp #:lispmake.language)
   (:documentation "The C language module.")
   (:export #:c-language))
+
+(defpackage #:lispmake.language.perl
+  (:use #:common-lisp #:lispmake.language)
+  (:documentation "The Perl language module, whose production step stages rather
+than translates.")
+  (:export #:perl-language))
 
 (defpackage #:lispmake.language.cxx
   (:use #:common-lisp #:lispmake.language)
@@ -122,7 +128,7 @@ nothing of how the graph was derived.")
 that file into a project value.")
   (:export #:declare-project #:declare-executable
            #:declare-static-library #:declare-shared-library
-           #:definition #:describe-project))
+           #:declare-staged-target #:definition #:describe-project))
 
 (defpackage #:lispmake-user
   (:use #:common-lisp #:lispmake.description)

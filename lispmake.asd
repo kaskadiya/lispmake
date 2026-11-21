@@ -18,6 +18,7 @@
      (:file "language/language")
      (:file "language/c")
      (:file "language/cxx")
+     (:file "language/perl")
      (:file "resolution")
      (:file "generator/generator")
      (:file "generator/ninja")

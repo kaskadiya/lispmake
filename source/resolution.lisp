@@ -12,29 +12,55 @@
     (unless build-targets
       (error "The project ~S declares no build target." (project-name project)))
     (let* ((platform (environment-platform environment))
-           (toolchain (environment-toolchain environment))
-           (source-prefix (source-path-prefix environment))
            (table (target-table build-targets))
            (ordered (progn
                       (check-dependencies build-targets table)
-                      (order-build-targets build-targets table))))
-      (let ((edges
-              (loop for build-target in ordered
-                    append (resolve-build-target build-target environment platform
-                                                 toolchain source-prefix table))))
+                      (order-build-targets build-targets table)))
+           (toolchain (toolchain-for ordered environment))
+           (source-prefix (source-path-prefix environment)))
+      (let ((edges (loop for build-target in ordered
+                         append (resolve-build-target build-target environment
+                                                      platform toolchain
+                                                      source-prefix table))))
         (check-output-collisions edges)
         (make-resolved-graph
-         :rules '(:compile :archive :link)
-         :edges (append edges
-                        (list (make-edge
-                               :rule :aggregate
-                               :outputs (list "all")
-                               :inputs (loop for edge in edges
-                                             unless (eq (edge-rule edge) :compile)
-                                               append (edge-outputs edge))
-                               :command nil)))
+         :rules (rule-names edges)
+         :edges (append edges (list (aggregate-edge edges)))
          :default-outputs (list "all")
-         :toolchain-identifications (toolchain-identifications toolchain))))))
+         :toolchain-identifications (if toolchain
+                                        (toolchain-identifications toolchain)
+                                        '()))))))
+
+(defun toolchain-for (build-targets environment)
+  "Interrogate the declared toolchain when some build target translates its
+sources, and not otherwise: a project of staged sources asks no compiler for
+anything."
+  (when (some (lambda (build-target)
+                (eq (production-kind
+                     (make-language (build-target-language build-target)))
+                    :translation))
+              build-targets)
+    (let ((designation (environment-toolchain-designation environment)))
+      (unless designation
+        (error "The project builds artifacts by translation but declares no toolchain."))
+      (discover-toolchain designation))))
+
+(defun rule-names (edges)
+  "Return the distinct rules of EDGES, in the order they are first used."
+  (let ((names '()))
+    (dolist (edge edges)
+      (unless (eq (edge-rule edge) :aggregate)
+        (pushnew (edge-rule edge) names)))
+    (nreverse names)))
+
+(defun aggregate-edge (edges)
+  "Return the edge that builds everything."
+  (make-edge :rule :aggregate
+             :outputs (list "all")
+             :inputs (loop for edge in edges
+                           unless (eq (edge-rule edge) :compile)
+                             append (edge-outputs edge))
+             :command nil))
 
 (defun target-table (build-targets)
   "Return the build targets of a project, keyed by name."
@@ -88,23 +114,61 @@ on. Signal an error naming the cycle."
 
 (defun resolve-build-target (build-target environment platform toolchain
                              source-prefix table)
-  "Return the edges that produce BUILD-TARGET."
-  (let* ((name (build-target-name build-target))
-         (language (make-language (build-target-language build-target)))
-         (artifact (artifact-file-name build-target platform)))
+  "Return the edges that produce BUILD-TARGET, according to what its language
+does with sources."
+  (let ((language (make-language (build-target-language build-target))))
     (unless (build-target-sources build-target)
-      (error "The build target ~A declares no source." name))
-    (let ((objects
-            (loop for source in (build-target-sources build-target)
-                  do (validate-source source language build-target environment)
-                  collect (object-path source platform))))
+      (error "The build target ~A declares no source." (build-target-name build-target)))
+    (dolist (source (build-target-sources build-target))
+      (validate-source source language build-target environment))
+    (case (production-kind language)
+      (:translation
+       (translated-edges build-target language platform toolchain source-prefix table))
+      (:staging
+       (staged-edges build-target language platform source-prefix))
+      (t
+       (error "The language ~S states no production kind."
+              (language-designation language))))))
+
+(defun translated-edges (build-target language platform toolchain source-prefix table)
+  "Return the edges that compile and link BUILD-TARGET."
+  (let ((kind (build-target-kind build-target)))
+    (unless (member kind '(:executable :static-library :shared-library))
+      (error "Build target ~A is declared ~S, but the language ~S translates its sources into artifacts."
+             (build-target-name build-target)
+             kind
+             (language-designation language)))
+    (let* ((artifact (artifact-file-name build-target platform))
+           (sources (build-target-sources build-target))
+           (objects (loop for source in sources
+                          collect (object-path source platform))))
       (append
-       (loop for source in (build-target-sources build-target)
+       (loop for source in sources
              for object in objects
              collect (compile-edge build-target source object language toolchain
                                    source-prefix))
        (list (final-edge build-target objects artifact language platform toolchain
                          table))))))
+
+(defun staged-edges (build-target language platform source-prefix)
+  "Return the edges that copy the sources of BUILD-TARGET beneath the build
+directory, each at the path it already carries."
+  (unless (eq (build-target-kind build-target) :staged)
+    (error "Build target ~A has the kind ~S, but the language ~S stages its sources as they stand."
+           (build-target-name build-target)
+           (build-target-kind build-target)
+           (language-designation language)))
+  (loop for source in (build-target-sources build-target)
+        collect (staged-edge source platform source-prefix)))
+
+(defun staged-edge (source platform source-prefix)
+  "Return the edge that copies SOURCE to the same path beneath the build
+directory."
+  (let ((relative-source (prefix-path source source-prefix)))
+    (make-edge :rule :copy
+               :outputs (list source)
+               :inputs (list relative-source)
+               :command (copy-command-words platform relative-source source))))
 
 (defun final-edge (build-target objects artifact language platform toolchain table)
   "Return the edge that collects or links BUILD-TARGET from its OBJECTS."
@@ -235,7 +299,7 @@ one name would share an artifact."
       (:static-library (static-library-file-name platform name))
       (:shared-library (shared-library-file-name platform name))
       (t
-       (error "Build target ~A has the unknown kind ~S."
+       (error "Build target ~A produces no single artifact of the kind ~S."
               name (build-target-kind build-target))))))
 
 (defun object-path (source platform)

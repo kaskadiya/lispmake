@@ -32,6 +32,13 @@
              :header)
             (t :unrecognised)))))
 
+(defgeneric production-kind (language)
+  (:documentation
+   "What LANGUAGE does with its sources. :translation when a source becomes an
+object and objects become an artifact; :staging when a source is placed beneath
+the build directory as it stands. The distinction is the point of this layer: a
+language is not necessarily a compiler."))
+
 (defgeneric dependency-strategy (language)
   (:documentation
    "How header dependencies are discovered for LANGUAGE. :compiler-depfile when

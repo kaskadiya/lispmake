@@ -51,11 +51,13 @@ shared library itself."
   import-library)
 
 (defstruct environment
-  "The facts a resolution needs that the project does not declare."
+  "The facts a resolution needs that the project does not declare. The toolchain
+is a designation rather than an interrogated value, because a project whose
+languages do not translate its sources needs none."
   project-root
   build-directory
   platform
-  toolchain)
+  toolchain-designation)
 
 (defstruct edge
   "One node of the resolved graph: outputs from inputs, by one rule, with the

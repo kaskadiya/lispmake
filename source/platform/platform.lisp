@@ -37,6 +37,12 @@ order to use the shared library called NAME."))
    "Render WORD so that the command parser of PLATFORM receives it verbatim.
 A word that requires no quoting is returned unchanged."))
 
+(defgeneric copy-command-words (platform source destination)
+  (:documentation
+   "Return the command words that copy SOURCE to DESTINATION. The paths arrive in
+the form the emitters write, which is the forward solidus throughout; a system
+whose own command reads another form converts them here."))
+
 (defun host-platform ()
   "Return the platform the running image belongs to."
   #+win32 (make-instance 'lispmake.platform.windows:windows-platform)

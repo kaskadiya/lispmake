@@ -20,3 +20,6 @@
 
 (defmethod dependency-strategy ((language cxx-language))
   :compiler-depfile)
+
+(defmethod production-kind ((language cxx-language))
+  :translation)

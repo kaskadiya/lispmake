@@ -42,3 +42,18 @@ reverse solidus. A word of ordinary characters is returned unchanged."
                  (write-char character stream))
         (write-char #\" stream))
       word))
+
+(defmethod copy-command-words ((platform windows-platform) source destination)
+  "Copy with the system's own command. That command reads the reverse solidus as
+the directory separator, so the forward solidus the emitters write is converted
+here, and the overwrite is asserted so that a staging step never waits for an
+answer."
+  (list "cmd"
+        "/c"
+        "copy"
+        "/Y"
+        (native-path source)
+        (native-path destination)))
+
+(defun native-path (path)
+  (substitute #\\ #\/ path))

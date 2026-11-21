@@ -3,10 +3,12 @@
 
 (in-package #:lispmake.description)
 
-(defun declare-project (name &key (version "") (toolchain :gcc) build-targets)
-  "Return the project value that NAME describes."
+(defun declare-project (name &key (version "") (toolchain nil) build-targets)
+  "Return the project value that NAME describes. TOOLCHAIN names the compiler
+family, and is required only when some build target translates its sources."
   (check-type name string)
   (check-type version string)
+  (check-type toolchain (or null keyword))
   (check-type build-targets list)
   (make-project :name name
                 :version version
@@ -31,6 +33,12 @@ build targets it links against."
   "Return a shared library build target, produced by linking its objects."
   (declare-build-target name :shared-library language sources include-directories
                         definitions dependencies))
+
+(defun declare-staged-target (name &key (language :perl) sources)
+  "Return a build target whose product is its sources, copied beneath the build
+directory at the paths they carry. This is what a language without a compiler
+produces, and it takes no dependency."
+  (declare-build-target name :staged language sources nil nil nil))
 
 (defun declare-build-target (name kind language sources include-directories
                                   definitions dependencies)
