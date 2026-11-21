@@ -61,9 +61,11 @@ project; anything before it may compute what the description needs.
 |                        | :definitions, :dependencies                      |
 | declare-static-library | the same keys as declare-executable              |
 | declare-shared-library | the same keys as declare-executable              |
+| declare-staged-target  | :language, :sources                              |
 | definition             | a name, and an optional value                    |
 
-The toolchain is :gcc or :clang. The language is :c or :cxx.
+The toolchain is :gcc or :clang, and is required only when a language translates
+its sources. The language is :c, :cxx, or :perl.
 
 The :sources and :include-directories keys hold paths relative to the project
 root, written as strings. Headers are not listed among sources: they are found
@@ -78,12 +80,16 @@ links against. Declaration order carries no meaning: a build target may be
 declared before the libraries it depends on. A dependency may name only a
 library, never a program, and a cycle is reported rather than resolved.
 
-** The three kinds of build target
+** The kinds of build target
 
 An executable produces a program. A static library collects its objects into an
 archive. A shared library links its objects into a library, and on Windows into
 the import library that consumers link against as well, both from one edge, so a
 consumer can never link against a library the build did not produce.
+
+A staged build target produces nothing but its own sources, copied beneath the
+build directory at the paths they carry. That is what a language without a
+compiler does instead of translating, and it takes no dependency.
 
 * Running lispmake
 
@@ -103,6 +109,15 @@ For GNU Make instead of Ninja:
 #+end_example
 
 From inside the project directory, the directory argument may be omitted.
+
+A project whose language stages its sources is written the same way, and run by
+pointing the interpreter at the staged tree:
+
+#+begin_example
+  bin\lispmake.cmd example\announcement-perl
+  ninja -C example\announcement-perl\build
+  perl -I example\announcement-perl\build\lib example\announcement-perl\build\bin\announce.pl
+#+end_example
 
 A build directory belongs to one executor. Ninja consumes the dependency files
 it reads and keeps its own record of what it discovered, so writing both kinds
@@ -171,6 +186,11 @@ The greet program reaches libmessage.a only through its dependency on the
 greeting library. File names carry the conventions of the platform, because
 resolution asks the platform for each name rather than assembling one.
 
+example/announcement-perl is the other demonstration: one staged build target
+whose sources are a module under lib/ and a program under bin/, copied to the
+same paths inside the build directory. It names no toolchain, because nothing
+about it is compiled.
+
 * Diagnostics
 
 lispmake names what is wrong, and exits with status 1:
@@ -189,14 +209,16 @@ lispmake names what is wrong, and exits with status 1:
 * Current limits
 
 Windows is the only platform with a module so far; the destination platforms the
-specification names are served as their modules are written. C and C++ have
-language modules; Perl does not yet. Ninja and GNU Make are both served.
+specification names are served as their modules are written. C, C++, and Perl
+have language modules, and the Perl one stages its sources rather than compiling
+them. Ninja and GNU Make are both served.
 
 A library states no usage requirements yet, so a program that includes a
 library's header lists that include directory itself. Shared libraries are not
 versioned. Optimisation, warning policy, and language standards are not yet
 expressible. A path containing a space cannot be given to Make, which separates
-prerequisites on spaces and offers no quoting for them.
+prerequisites on spaces and offers no quoting for them. Nothing is installed
+outside the build directory: a Perl project points PERL5LIB at the staged tree.
 
 * License
 
