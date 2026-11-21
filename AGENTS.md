@@ -30,7 +30,7 @@ the specification changes, this file follows, and `agents.org` remains the autho
   project, as a Makefile or justfile is. Ninja is the default generator; Makefile
   generation is also supported. The generator layer, the platform layer, and the
   language layer are each modular and independently extensible. The supported
-  languages are C, C++, and Perl.
+  languages are C, C++, Perl, Java, and Lisp.
 - External libraries are a last resort. Reimplement rather than depend unless no
   alternative exists.
 - Design questions are put to the operator. Ask rather than assume, now and
