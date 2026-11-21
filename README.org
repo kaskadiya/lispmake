@@ -90,12 +90,24 @@ consumer can never link against a library the build did not produce.
 From anywhere, naming the project directory:
 
 #+begin_example
-  bin\lispmake.cmd path\to\project     write path\to\project\build\build.ninja
-  ninja -C path\to\project\build        compile and link
-  path\to\project\build\hello.exe       run the program
+  bin\lispmake.cmd path\to\project    write path\to\project\build\build.ninja
+  ninja -C path\to\project\build       compile and link
+  path\to\project\build\hello.exe      run the program
+#+end_example
+
+For GNU Make instead of Ninja:
+
+#+begin_example
+  bin\lispmake.cmd --generator make path\to\project  write build\Makefile
+  make -C path\to\project\build                       compile and link
 #+end_example
 
 From inside the project directory, the directory argument may be omitted.
+
+A build directory belongs to one executor. Ninja consumes the dependency files
+it reads and keeps its own record of what it discovered, so writing both kinds
+of file into one directory forces Ninja to rebuild everything and leaves Make
+unaware of header changes. Give each executor its own directory.
 
 ** Options
 
@@ -103,6 +115,7 @@ From inside the project directory, the directory argument may be omitted.
 |------------------------+--------------------------------------------------|
 | --print-resolved-graph | write the resolved graph to standard output only |
 | --build-directory DIR  | write the build file here, relative to the root  |
+| --generator NAME       | write for the executor NAME: ninja, or make      |
 | --usage                | write a usage message                            |
 
 =--print-resolved-graph= is the way to see what lispmake decided before an
@@ -176,13 +189,14 @@ lispmake names what is wrong, and exits with status 1:
 * Current limits
 
 Windows is the only platform with a module so far; the destination platforms the
-specification names are served as their modules are written. Ninja is the only
-backend. C and C++ are the only languages.
+specification names are served as their modules are written. C and C++ have
+language modules; Perl does not yet. Ninja and GNU Make are both served.
 
 A library states no usage requirements yet, so a program that includes a
 library's header lists that include directory itself. Shared libraries are not
 versioned. Optimisation, warning policy, and language standards are not yet
-expressible. The Makefile backend is not yet written.
+expressible. A path containing a space cannot be given to Make, which separates
+prerequisites on spaces and offers no quoting for them.
 
 * License
 

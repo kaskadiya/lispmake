@@ -236,12 +236,15 @@ expressed in the executor-neutral vocabulary of rules, edges, and aggregates,
 so a new executor is a new class and new methods, with no edit to any earlier
 stage.
 
-| Function   | Purpose                                                |
-|------------+--------------------------------------------------------|
-| emit       | write the whole graph to a sink                        |
-| emit rule  | declared once per rule, or once per edge where the     |
-|            | executor has no rule concept                           |
-| escape     | render a literal in the executor's own syntax          |
+| Function             | Purpose                                              |
+|----------------------+------------------------------------------------------|
+| generator-for        | the backend a designation names, for one platform     |
+| generator-designation | what the backend calls itself                        |
+| generator-file-name  | the file it writes in the build directory             |
+| emit                 | write the whole graph to a sink                       |
+| emit-rule            | declared once per rule, or once per edge where the    |
+|                      | executor has no rule concept                          |
+| emit-edge            | one node of the graph, in the executor's syntax       |
 
 Two levels of quoting are involved and must remain distinct. The grammar of the
 executor escapes its metacharacters; the platform layer supplies the quoting
@@ -527,6 +530,57 @@ What the ruling means for that milestone:
 - Compiled Perl extensions are out of scope. They would mean interrogating the
   installed Perl for the compiler and linker words it was built with, which is
   toolchain work.
+
+** Milestone 4: the Makefile backend
+
+Complete and verified on Microsoft Windows.
+
+What the milestone established:
+
+- A second backend was written without changing the describing or resolving
+  stages, and without changing the platform, toolchain, or language layers. The
+  only edit above the generator layer is in the command line, which had to gain
+  the means to name a backend at all.
+- The backend protocol gained the two statements a second executor makes
+  necessary: what a backend calls itself, and what file it writes. The command
+  line asks for a backend by designation and for its file name, so no executor's
+  name appears in it.
+- Make gives one rule one set of outputs, so an edge producing two records the
+  second as a target that the first brings into being. Dependencies ride on the
+  same compiler-written files, read back through -include.
+- The two backends escape and render separately. They agree today because their
+  grammars agree on the dollar sign, and a shared helper would become wrong for
+  one of them the moment they diverged.
+- Output directories are created by the command line from the graph's own
+  outputs, because Make does not create them and Ninja does. The backends
+  therefore stay free of filesystem effects.
+
+A finding worth recording: one build directory cannot serve both executors.
+Ninja deletes the dependency files it consumes and keeps its own record of
+discovered dependencies, so generating for both into one directory forces Ninja
+to rebuild everything and leaves Make believing objects are current after a
+header has changed. The readme states that a build directory belongs to one
+executor.
+
+Two notes on verification. A header touched within the same second as the build
+that wrote its dependants is not treated as newer by Make on this system, so the
+dependency test uses a clear interval; the first attempt, touching immediately
+after a build, proved nothing. And the saved image was saved again before it was
+used to choose an executor, since it otherwise holds the code of an earlier
+moment.
+
+Verification performed:
+
+| What                             | Result                                |
+|----------------------------------+---------------------------------------|
+| Compilation of every file        | no warning, no note                   |
+| A clean Make build               | ten steps, both programs run          |
+| A library header, under Make     | two objects, two archives, one link   |
+| A transitive library source      | its object, its archive, one relink   |
+| A C++ header, under Make         | four edges, no C work                 |
+| A second make                    | nothing to be done                    |
+| An unknown executor              | error naming the designation          |
+| The saved image with --generator | writes a Makefile, which builds       |
 
 * Decisions
 
