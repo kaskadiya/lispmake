@@ -12,15 +12,22 @@
 depends on nothing.")
   (:export
    #:project #:make-project #:project-p
-   #:project-name #:project-version #:project-toolchain #:project-build-targets
+   #:project-name #:project-version #:project-toolchains #:project-build-targets
    #:build-target #:make-build-target
    #:build-target-name #:build-target-kind #:build-target-language
    #:build-target-sources #:build-target-include-directories
    #:build-target-definitions #:build-target-dependencies
+   #:build-target-entry-point
    #:compile-step #:make-compile-step
    #:compile-step-source #:compile-step-output #:compile-step-language
    #:compile-step-include-directories #:compile-step-definitions
    #:compile-step-depfile
+   #:packaging-step #:make-packaging-step
+   #:packaging-step-sources #:packaging-step-class-root
+   #:packaging-step-output #:packaging-step-entry-point
+   #:image-step #:make-image-step
+   #:image-step-sources #:image-step-intermediates
+   #:image-step-output #:image-step-entry-point
    #:archive-step #:make-archive-step
    #:archive-step-objects #:archive-step-output
    #:link-step #:make-link-step
@@ -28,9 +35,9 @@ depends on nothing.")
    #:link-step-libraries #:link-step-kind #:link-step-import-library
    #:environment #:make-environment
    #:environment-project-root #:environment-build-directory
-   #:environment-platform #:environment-toolchain-designation
+   #:environment-platform #:environment-toolchain-designations
    #:edge #:make-edge
-   #:edge-rule #:edge-outputs #:edge-inputs #:edge-command #:edge-depfile
+   #:edge-rule #:edge-outputs #:edge-inputs #:edge-commands #:edge-depfile
    #:resolved-graph #:make-resolved-graph
    #:resolved-graph-rules #:resolved-graph-edges
    #:resolved-graph-default-outputs #:resolved-graph-toolchain-identifications))
@@ -39,12 +46,14 @@ depends on nothing.")
   (:use #:common-lisp)
   (:documentation
    "The conventions of one operating system: the file names it gives to
-artifacts, and the quoting its command parser requires. This package knows
-nothing of compilers or of build executors.")
+artifacts, the quoting its command parser requires, and the word that separates
+one command from the next. This package knows nothing of compilers or of build
+executors.")
   (:export #:platform #:platform-designation #:object-suffix
            #:executable-file-name #:static-library-file-name
            #:shared-library-file-name #:import-library-file-name
-           #:quote-command-word #:copy-command-words #:host-platform))
+           #:quote-command-word #:command-separator #:chain-command
+           #:copy-command-words #:host-platform))
 
 (defpackage #:lispmake.platform.windows
   (:use #:common-lisp #:lispmake.platform)
@@ -58,9 +67,10 @@ nothing of compilers or of build executors.")
 an abstract request. This package alone knows how an option is spelled, and
 which driver program a language requires.")
   (:export #:toolchain #:toolchain-designation #:toolchain-identifications
+           #:toolchain-languages
            #:compile-driver #:link-driver #:archive-driver
            #:discover-toolchain #:render-compile-step #:render-archive-step
-           #:render-link-step))
+           #:render-link-step #:render-packaging-step #:render-image-step))
 
 (defpackage #:lispmake.toolchain.gnu
   (:use #:common-lisp #:lispmake.model #:lispmake.toolchain)
@@ -69,30 +79,49 @@ which driver program a language requires.")
 the same option words for the purposes of this milestone.")
   (:export #:gnu-toolchain))
 
-(defpackage #:lispmake.language
-  (:use #:common-lisp)
+(defpackage #:lispmake.toolchain.jdk
+  (:use #:common-lisp #:lispmake.model #:lispmake.toolchain)
   (:documentation
-   "How sources of one language become objects and artifacts. This package
-knows nothing of operating systems, compilers, or build executors.")
+   "The Java Development Kit: its compiler, its archive tool, and the words
+that turn a class root into a packaged artifact.")
+  (:export #:jdk-toolchain))
+
+(defpackage #:lispmake.language
+  (:use #:common-lisp #:lispmake.model #:lispmake.platform)
+  (:documentation
+   "How sources of one language become objects and artifacts. A language is the
+one layer that may consult the platform for a file name, because a product's
+name is a platform convention exactly where systems differ; it knows nothing of
+compilers or of build executors.")
   (:export #:language #:language-designation
            #:source-extensions #:header-extensions #:source-kind
-           #:dependency-strategy #:production-kind #:make-language))
+           #:dependency-strategy #:production-form #:translation-suffix
+           #:artifact-file-name #:entry-point-policy #:linkable-p
+           #:make-language))
 
 (defpackage #:lispmake.language.c
-  (:use #:common-lisp #:lispmake.language)
+  (:use #:common-lisp #:lispmake.language #:lispmake.platform)
   (:documentation "The C language module.")
   (:export #:c-language))
 
 (defpackage #:lispmake.language.perl
-  (:use #:common-lisp #:lispmake.language)
-  (:documentation "The Perl language module, whose production step stages rather
-than translates.")
+  (:use #:common-lisp #:lispmake.language #:lispmake.platform)
+  (:documentation
+   "The Perl language module, whose production step stages rather than
+translates.")
   (:export #:perl-language))
 
 (defpackage #:lispmake.language.cxx
-  (:use #:common-lisp #:lispmake.language)
+  (:use #:common-lisp #:lispmake.language #:lispmake.platform)
   (:documentation "The C++ language module.")
   (:export #:cxx-language))
+
+(defpackage #:lispmake.language.java
+  (:use #:common-lisp #:lispmake.language #:lispmake.platform)
+  (:documentation
+   "The Java language module, whose production step translates a whole build
+target in one pass and packages it.")
+  (:export #:java-language))
 
 (defpackage #:lispmake.resolution
   (:use #:common-lisp #:lispmake.model #:lispmake.platform

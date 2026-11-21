@@ -39,9 +39,12 @@
           (mapcar #'escape-path (edge-outputs edge))
           (rule-name (edge-rule edge))
           (mapcar #'escape-path (edge-inputs edge)))
-  (when (edge-command edge)
+  (when (edge-commands edge)
     (format stream "  cmdline = ~A~%"
-            (render-command generator (edge-command edge))))
+            (escape-text
+             (chain-command (generator-platform generator)
+                            (edge-commands edge)
+                            :through-interpreter t))))
   (when (edge-depfile edge)
     (format stream "  depfile = ~A~%" (escape-path (edge-depfile edge)))
     (write-line "  deps = gcc" stream))
@@ -53,18 +56,6 @@ Ninja's own phony rule."
   (if (eq rule :aggregate)
       "phony"
       (string-downcase (symbol-name rule))))
-
-(defun render-command (generator command)
-  "Render COMMAND, a list of words, as one Ninja command binding."
-  (with-output-to-string (stream)
-    (loop for word in command
-          for first = t then nil
-          do (unless first
-               (write-char #\Space stream))
-             (write-string (escape-text
-                            (quote-command-word (generator-platform generator)
-                                                word))
-                           stream))))
 
 (defun escape-text (text)
   "Escape TEXT for a Ninja value, where only the dollar sign is significant."

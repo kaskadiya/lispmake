@@ -32,17 +32,65 @@
              :header)
             (t :unrecognised)))))
 
-(defgeneric production-kind (language)
-  (:documentation
-   "What LANGUAGE does with its sources. :translation when a source becomes an
-object and objects become an artifact; :staging when a source is placed beneath
-the build directory as it stands. The distinction is the point of this layer: a
-language is not necessarily a compiler."))
-
 (defgeneric dependency-strategy (language)
   (:documentation
-   "How header dependencies are discovered for LANGUAGE. :compiler-depfile when
-the compiler writes a dependency file beside the object it produces."))
+   "How dependencies between sources are discovered for LANGUAGE.
+:compiler-depfile when the compiler writes a dependency file beside the object
+it produces, :none when the language offers no such means.")
+  (:method ((language language))
+    :none))
+
+(defgeneric production-form (language kind)
+  (:documentation
+   "What LANGUAGE does with the sources of a build target of KIND. A language
+states this per kind, because one language may produce one kind of build target
+one way and another kind another way:
+
+  :staging             each source is placed beneath the build directory as it
+                       stands; no toolchain is involved
+  :compile-and-archive each source becomes an object, and the objects become
+                       an archive
+  :compile-and-link    each source becomes an object, and the objects are
+                       linked into an artifact
+  :compile-files       each source becomes a file of its own, and nothing
+                       collects them
+  :compile-and-package every source is translated in one pass, passed through a
+                       class root, and packaged as one artifact
+  :compile-and-image   every source is translated, then loaded, then written as
+                       one executable image
+
+The distinction is the point of this layer: a language is not necessarily a
+compiler, and a compiler is not necessarily a per-file one.")
+  (:method ((language language) kind)
+    (error "The language ~S produces a build target of the kind ~S by no means it knows."
+           (language-designation language) kind)))
+
+(defgeneric translation-suffix (language platform)
+  (:documentation
+   "The suffix LANGUAGE gives to one translated source on PLATFORM. The object
+suffix of a system belongs to the platform layer, and a language whose
+translation product is named by its own implementation says so here."))
+
+(defgeneric artifact-file-name (language platform name kind)
+  (:documentation
+   "The file name LANGUAGE gives, on PLATFORM, to the artifact of the build
+target called NAME of kind KIND. Resolution asks this and never assembles a
+name of its own."))
+
+(defgeneric entry-point-policy (language)
+  (:documentation
+   "Whether LANGUAGE takes an entry point. :forbidden when the language's
+artifacts start wherever the system starts them, :required-of-programs when a
+program must name where it starts and a library must not.")
+  (:method ((language language))
+    :forbidden))
+
+(defgeneric linkable-p (language)
+  (:documentation
+   "Whether an artifact of LANGUAGE can be collected by a linker, and so be a
+dependency of another build target.")
+  (:method ((language language))
+    nil))
 
 (defgeneric make-language (designation)
   (:documentation

@@ -25,7 +25,7 @@ program itself, so the interface receives what follows it."
                          :project-root root
                          :build-directory build-directory
                          :platform platform
-                         :toolchain-designation (project-toolchain project)))
+                         :toolchain-designations (project-toolchains project)))
            (graph (resolve project environment)))
       (if print-graph
           (progn

@@ -58,7 +58,7 @@
           (handler-case
               (uiop:run-program (list driver "--version")
                                 :output :string
-                                :error-output :string
+                                :error-output :output
                                 :ignore-error-status t)
             (error (condition)
               (error "The toolchain driver ~S could not be run: ~A"
@@ -69,6 +69,9 @@
   (let ((end (or (position #\Newline text) (length text))))
     (string-trim '(#\Return #\Space)
                  (subseq text 0 end))))
+
+(defmethod toolchain-languages ((toolchain gnu-toolchain))
+  (mapcar #'car (toolchain-drivers toolchain)))
 
 (defmethod compile-driver ((toolchain gnu-toolchain) language)
   (or (cdr (assoc language (toolchain-drivers toolchain)))
@@ -82,27 +85,30 @@
   (archiver-program toolchain))
 
 (defmethod render-compile-step ((toolchain gnu-toolchain) (step compile-step))
-  (append (list (compile-driver toolchain (compile-step-language step))
-                "-c"
-                (compile-step-source step))
-          (include-directory-words (compile-step-include-directories step))
-          (definition-words (compile-step-definitions step))
-          (dependency-words (compile-step-depfile step))
-          (list "-o" (compile-step-output step))))
+  (list
+   (append (list (compile-driver toolchain (compile-step-language step))
+                 "-c"
+                 (compile-step-source step))
+           (include-directory-words (compile-step-include-directories step))
+           (definition-words (compile-step-definitions step))
+           (dependency-words (compile-step-depfile step))
+           (list "-o" (compile-step-output step)))))
 
 (defmethod render-archive-step ((toolchain gnu-toolchain) (step archive-step))
-  (append (list (archive-driver toolchain)
-                "rcs"
-                (archive-step-output step))
-          (archive-step-objects step)))
+  (list
+   (append (list (archive-driver toolchain)
+                 "rcs"
+                 (archive-step-output step))
+           (archive-step-objects step))))
 
 (defmethod render-link-step ((toolchain gnu-toolchain) (step link-step))
-  (append (list (link-driver toolchain (link-step-language step)))
-          (link-step-objects step)
-          (link-step-libraries step)
-          (shared-library-words step)
-          (import-library-words step)
-          (list "-o" (link-step-output step))))
+  (list
+   (append (list (link-driver toolchain (link-step-language step)))
+           (link-step-objects step)
+           (link-step-libraries step)
+           (shared-library-words step)
+           (import-library-words step)
+           (list "-o" (link-step-output step)))))
 
 (defun include-directory-words (directories)
   (mapcar (lambda (directory)

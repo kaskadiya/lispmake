@@ -21,5 +21,19 @@
 (defmethod dependency-strategy ((language cxx-language))
   :compiler-depfile)
 
-(defmethod production-kind ((language cxx-language))
-  :translation)
+(defmethod production-form ((language cxx-language) kind)
+  (case kind
+    (:static-library :compile-and-archive)
+    ((:executable :shared-library) :compile-and-link)))
+
+(defmethod translation-suffix ((language cxx-language) platform)
+  (object-suffix platform))
+
+(defmethod artifact-file-name ((language cxx-language) platform name kind)
+  (case kind
+    (:executable (executable-file-name platform name))
+    (:static-library (static-library-file-name platform name))
+    (:shared-library (shared-library-file-name platform name))))
+
+(defmethod linkable-p ((language cxx-language))
+  t)

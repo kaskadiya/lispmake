@@ -7,7 +7,7 @@
 
 (declare-project "announcement"
   :version "0.3.0"
-  :toolchain :gcc
+  :toolchains (list :gcc)
   :build-targets
   (list
    (declare-static-library "message"

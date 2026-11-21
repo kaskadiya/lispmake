@@ -13,8 +13,14 @@
 
 (defgeneric toolchain-identifications (toolchain)
   (:documentation
-   "The self-description of every driver TOOLCHAIN may call, as an association
+   "The self-description of every program TOOLCHAIN may call, as an association
 list of language designation, and :archive for the archiver, to string."))
+
+(defgeneric toolchain-languages (toolchain)
+  (:documentation
+   "The languages TOOLCHAIN compiles. A project declares the families it
+permits, and resolution asks each family whether it serves a language, so that
+no language module need name a family and no family need know a project."))
 
 (defgeneric compile-driver (toolchain language)
   (:documentation
@@ -38,15 +44,27 @@ names one family exactly; there is no search order among candidates.")
 
 (defgeneric render-compile-step (toolchain step)
   (:documentation
-   "Return the command words that perform STEP with TOOLCHAIN. The words are
-unquoted; quoting belongs to the emitter that composes a command line."))
+   "Return the commands that perform STEP with TOOLCHAIN, each a list of
+unquoted words. A step is usually one command; a step that runs two programs in
+order says so here, and the emitter joins them with the separator its platform
+supplies."))
 
 (defgeneric render-archive-step (toolchain step)
   (:documentation
-   "Return the command words that perform STEP, an archiving, with TOOLCHAIN,
-unquoted."))
+   "Return the commands that perform STEP, an archiving, with TOOLCHAIN, each a
+list of unquoted words."))
 
 (defgeneric render-link-step (toolchain step)
   (:documentation
-   "Return the command words that perform STEP, a linking, with TOOLCHAIN,
-unquoted."))
+   "Return the commands that perform STEP, a linking, with TOOLCHAIN, each a
+list of unquoted words."))
+
+(defgeneric render-packaging-step (toolchain step)
+  (:documentation
+   "Return the commands that perform STEP, a whole-target translation and
+packaging, with TOOLCHAIN, each a list of unquoted words."))
+
+(defgeneric render-image-step (toolchain step)
+  (:documentation
+   "Return the commands that perform STEP, a whole-target translation ending in
+an executable image, with TOOLCHAIN, each a list of unquoted words."))

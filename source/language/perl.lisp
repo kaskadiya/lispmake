@@ -22,5 +22,6 @@
 (defmethod header-extensions ((language perl-language))
   '())
 
-(defmethod production-kind ((language perl-language))
-  :staging)
+(defmethod production-form ((language perl-language) kind)
+  (case kind
+    (:staged :staging)))

@@ -43,6 +43,20 @@ reverse solidus. A word of ordinary characters is returned unchanged."
         (write-char #\" stream))
       word))
 
+(defmethod command-separator ((platform windows-platform))
+  "&&")
+
+(defmethod chain-command ((platform windows-platform) commands
+                          &key through-interpreter)
+  "A program started on Windows receives its arguments array, not a line, so a
+chain of commands needs the system's own interpreter to read and run it. A
+single command needs none, and an executor that already runs a recipe through a
+shell needs no help either."
+  (let ((line (call-next-method platform commands :through-interpreter nil)))
+    (if (and through-interpreter (rest commands))
+        (format nil "cmd /c ~A" line)
+        line)))
+
 (defmethod copy-command-words ((platform windows-platform) source destination)
   "Copy with the system's own command. That command reads the reverse solidus as
 the directory separator, so the forward solidus the emitters write is converted

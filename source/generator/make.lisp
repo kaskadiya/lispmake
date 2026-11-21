@@ -42,7 +42,10 @@
       (let ((primary (first (edge-outputs edge))))
         (format stream "~A:~{ ~A~}~%" primary (edge-inputs edge))
         (format stream "~C~A~%~%" #\Tab
-                (render-command generator (edge-command edge)))
+                (escape-text
+                 (chain-command (generator-platform generator)
+                                (edge-commands edge)
+                                :through-interpreter nil)))
         ;; Make gives one rule one set of outputs, so a further output is a
         ;; target of its own that the first output brings into being.
         (dolist (secondary (rest (edge-outputs edge)))
@@ -56,18 +59,6 @@ ignored, which is what makes the first build work before any exists."
                           collect (edge-depfile edge))))
     (when depfiles
       (format stream "-include~{ ~A~}~%" depfiles))))
-
-(defun render-command (generator command)
-  "Render COMMAND, a list of words, as one recipe line."
-  (with-output-to-string (stream)
-    (loop for word in command
-          for first = t then nil
-          do (unless first
-               (write-char #\Space stream))
-             (write-string
-              (escape-text
-               (quote-command-word (generator-platform generator) word))
-              stream))))
 
 (defun escape-text (text)
   "Escape TEXT for Make, where a literal dollar sign is written twice."

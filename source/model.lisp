@@ -7,23 +7,27 @@
 (in-package #:lispmake.model)
 
 (defstruct project
-  "A project as its build description declared it."
+  "A project as its build description declared it. TOOLCHAINS are the
+designations of the compiler families the project permits, one family each; a
+language present in the project is served by exactly one of them."
   name
   version
-  toolchain
+  toolchains
   build-targets)
 
 (defstruct build-target
   "One declared unit of production. DEPENDENCIES are the names of the build
 targets this one links against, resolved by name so that declaration order does
-not matter."
+not matter. ENTRY-POINT is the name a language that needs one starts a program
+at, and nil everywhere else."
   name
   kind
   language
   sources
   include-directories
   definitions
-  dependencies)
+  dependencies
+  entry-point)
 
 (defstruct compile-step
   "One source to be translated into one object, in one language."
@@ -33,6 +37,23 @@ not matter."
   include-directories
   definitions
   depfile)
+
+(defstruct packaging-step
+  "Every source of one build target, to be translated in one pass, passed
+through a class root that is not itself an artifact, and packaged as one."
+  sources
+  class-root
+  output
+  entry-point)
+
+(defstruct image-step
+  "Every source of one build target, to be translated, then loaded, then
+written as one executable image. INTERMEDIATES are the files the sources are
+translated to, in the order the sources are given."
+  sources
+  intermediates
+  output
+  entry-point)
 
 (defstruct archive-step
   "Objects to be collected into one static library."
@@ -51,22 +72,23 @@ shared library itself."
   import-library)
 
 (defstruct environment
-  "The facts a resolution needs that the project does not declare. The toolchain
-is a designation rather than an interrogated value, because a project whose
+  "The facts a resolution needs that the project does not declare. TOOLCHAINS
+are designations rather than interrogated values, because a project whose
 languages do not translate its sources needs none."
   project-root
   build-directory
   platform
-  toolchain-designation)
+  toolchain-designations)
 
 (defstruct edge
   "One node of the resolved graph: outputs from inputs, by one rule, with the
-complete command that produces them. An aggregate edge has no command. A
-compile edge may name the dependency file its compiler writes."
+complete commands that produce them, each a list of words. An aggregate edge
+has no command. A compile edge may name the dependency file its compiler
+writes."
   rule
   outputs
   inputs
-  command
+  commands
   depfile)
 
 (defstruct resolved-graph
