@@ -29,8 +29,8 @@ the specification changes, this file follows, and `agents.org` remains the autho
   Lisp is the build description language; `lispmake.lisp` is the build file of a
   project, as a Makefile or justfile is. Ninja is the default generator; Makefile
   generation is also supported. The generator layer, the platform layer, and the
-  language layer are each modular and independently extensible. C and C++ are the
-  first supported languages.
+  language layer are each modular and independently extensible. The supported
+  languages are C, C++, and Perl.
 - External libraries are a last resort. Reimplement rather than depend unless no
   alternative exists.
 - Design questions are put to the operator. Ask rather than assume, now and

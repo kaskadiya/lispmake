@@ -15,6 +15,10 @@ dependencies between build targets, so a project of five build targets builds tw
 programs and the libraries that reach them. The design this document records
 stands unchanged; the omissions each milestone left are stated under Progress.
 
+The specification now names three supported languages, C, C++, and Perl, and six
+destination platforms. C and C++ and the Windows platform are implemented; Perl
+and the other five systems are not, and their rulings are recorded below.
+
 * Architectural position
 
 lispmake is a metabuild system. A project describes itself in lispmake.lisp, in
@@ -166,8 +170,13 @@ class.
 ** Language layer
 
 A language value states how sources of one language become objects and how
-objects become a linked artifact. The initial population is C and C++, and the
-layer is the extension point for every language added afterwards.
+objects become a linked artifact. The supported languages are C, C++, and Perl,
+and the layer is the extension point for every language added afterwards. C and
+C++ have modules. Perl has none yet, and it is the language that tests whether
+this layer is language-shaped rather than compiler-shaped: by ruling, a Perl
+build target stages a module tree and a program beneath the build directory by
+copying, with no compiler involved and no install step, so a project points
+PERL5LIB at the staged tree.
 
 | Function                  | Returns                                            |
 |---------------------------+----------------------------------------------------|
@@ -316,11 +325,14 @@ direction of the arrows honest.
 2. Several sources, depfile-based header dependencies, and C++ alongside C.
 3. Static and shared libraries, and dependencies between targets.
 4. Makefile emitter.
-5. The remaining destination platforms verified end to end.
+5. Perl: a staged module tree and a staged program, with no compiler involved.
+6. The remaining destination platforms verified end to end.
 
-The order was confirmed by the operator when the destination platforms were
-named: the library milestone precedes the platform milestone, so that library
-conventions are settled against one system and generalised afterwards.
+The order was confirmed twice by the operator: the library milestone precedes
+the platform milestone, so that library conventions are settled against one
+system and generalised afterwards; and the Makefile backend precedes Perl, so
+that the generator layer is proved by a second backend before the language layer
+is stretched by a language that has no compiler.
 
 * Progress
 
@@ -496,6 +508,26 @@ every invocation. It can now also be saved as an image.
   the edit cycle. The readme states that, since a stale image runs old code
   without complaint.
 
+** Specification change: the supported languages
+
+The governing specification now names Perl among the supported languages, which
+C and C++ alone had not prepared the language layer for. The layer's own text
+carries the requirement; the implementation waits its turn, which by ruling comes
+after the Makefile backend.
+
+What the ruling means for that milestone:
+
+- A language's production step is not necessarily a compiler invocation. Perl
+  stages files by copying them into the build tree, so the assumption that a
+  source becomes an object must give way to a statement of what a language
+  produces, which is where C, C++, and Perl differ most.
+- No install step is added. A Perl project points PERL5LIB at the staged tree,
+  which keeps the build directory the only place artifacts live and keeps
+  installing a question for a design of its own.
+- Compiled Perl extensions are out of scope. They would mean interrogating the
+  installed Perl for the compiler and linker words it was built with, which is
+  toolchain work.
+
 * Decisions
 
 The operator has ruled on every question this draft raised. Each ruling is
@@ -520,6 +552,12 @@ question.
     resolution resolves, orders, and checks. Declaration order therefore carries
     no meaning, and a cycle is reported rather than stumbled into. Adopted on my
     recommendation, with the operator's instruction to proceed.
+12. Perl product: a staged module tree and a staged program beneath the build
+    directory. No compiler is involved, so the language layer gains a production
+    step that copies rather than translates.
+13. Installation: none yet. Every artifact stays under the build directory, and a
+    Perl project points PERL5LIB at the staged tree.
+14. Order: the Makefile backend, then Perl, then the remaining platforms.
 
 Ruling 4 is narrow on purpose. ASDF loads lispmake; it does not shape it.
 Nothing in the three stages depends upon it, and a layer that came to depend on
