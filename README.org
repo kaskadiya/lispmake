@@ -71,7 +71,7 @@ one declared family, and a project whose languages all stage their sources
 declares none. Two families serving one language is an error naming both, rather
 than a precedence rule the project cannot see.
 
-The language is :c, :cxx, :perl, or :java.
+The language is :c, :cxx, :perl, :java, or :lisp.
 
 The :entry-point key names where a program starts, for a language that requires
 one: the class a Java program begins in, or the function a Lisp program begins
@@ -108,6 +108,14 @@ source may yield classes it does not name, so an object per source is not
 something Java has. An executable is a jar carrying the class it starts at; a
 static library is a jar; the shared library kind is refused, because the Java
 platform distinguishes no such pair.
+
+A Lisp build target is a fasl for each source. A static library is those fasls
+and nothing more, because nothing collects them; an executable is those fasls
+loaded into an image, which is then written out as the artifact, so the program
+needs no interpreter to start. The sources of a program are compiled and loaded
+in the order they are listed, since a source that defines a package must be read
+before a later one can be read in it. The language takes no include directories
+and no definitions, and refuses both rather than accepting them in silence.
 
 * Running lispmake
 
@@ -150,6 +158,15 @@ and then the archive tool. Ninja on Windows starts a program directly, with no
 command line for anything to read, so the platform hands the chain to the
 system's own interpreter; Make runs every recipe through a shell already, and
 needs no such help.
+
+A Lisp project produces an executable image, which is a program in its own
+right:
+
+#+begin_example
+  bin\lispmake.cmd example\announcement-lisp
+  ninja -C example\announcement-lisp\build
+  example\announcement-lisp\build\announce.exe
+#+end_example
 
 A build directory belongs to one executor. Ninja consumes the dependency files
 it reads and keeps its own record of what it discovered, so writing both kinds
@@ -228,6 +245,11 @@ invocation, each produced by one edge of two commands, the compiler's and the
 archive tool's. Its program jar carries the class it starts at, so the launcher
 needs nothing but the file.
 
+example/announcement-lisp is the fourth: a library whose product is a single
+fasl, and a program whose product is an image of about forty megabytes. The
+program is produced by compiling each source, loading it, and writing out the
+image the loaded forms now inhabit.
+
 * Diagnostics
 
 lispmake names what is wrong, and exits with status 1:
@@ -243,25 +265,28 @@ lispmake names what is wrong, and exits with status 1:
 - a language or a toolchain that is not defined
 - two families serving one language, or none serving it
 - a program that names no entry point, or any other build target that names one
+- include directories or definitions that the language does not read
 - an absolute path where a relative path is required
 - a directory that holds no lispmake.lisp
 
 * Current limits
 
 Windows is the only platform with a module so far; the destination platforms the
-specification names are served as their modules are written. C, C++, Perl, and
-Java have language modules. The Perl one stages its sources rather than
-compiling them, and the Java one translates a whole build target in one pass and
-packages it. Ninja and GNU Make are both served.
+specification names are served as their modules are written. All five languages
+the specification names have modules: C and C++ translate a source at a time and
+link the results, Perl stages its sources rather than compiling them, Java
+translates a whole build target and packages it, and Lisp compiles a fasl for a
+library and dumps an image for a program. Ninja and GNU Make are both served.
 
 A library states no usage requirements yet, so a program that includes a
-library's header lists that include directory itself. A Java build target takes
-no dependency either: the class path a consumer would need is a usage
-requirement of the same kind, and waits for it. Shared libraries are not
-versioned. Optimisation, warning policy, and language standards are not yet
-expressible. A path containing a space cannot be given to Make, which separates
-prerequisites on spaces and offers no quoting for them. Nothing is installed
-outside the build directory: a Perl project points PERL5LIB at the staged tree.
+library's header lists that include directory itself. Java and Lisp take no
+dependency either: the class path a Java consumer would need and the load path a
+Lisp one would need are usage requirements of the same kind, and wait for that
+ruling. Shared libraries are not versioned. Optimisation, warning policy, and
+language standards are not yet expressible. A path containing a space cannot be
+given to Make, which separates prerequisites on spaces and offers no quoting for
+them. Nothing is installed outside the build directory: a Perl project points
+PERL5LIB at the staged tree.
 
 * License
 

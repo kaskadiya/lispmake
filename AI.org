@@ -8,21 +8,22 @@ README.org. The governing specification is agents.org.
 
 * Status
 
-Six milestones are complete and verified. The first emitted one C executable.
+Seven milestones are complete and verified. The first emitted one C executable.
 The second added compiler-written dependency files, a C++ language module, and a
 driver chosen by language. The third added static and shared libraries and
 dependencies between build targets. The fourth added the GNU Make backend. The
 fifth added Perl, whose production step stages rather than translates, which is
 what made the language layer language-shaped rather than compiler-shaped. The
 sixth added Java, whose production step translates a whole build target at once,
-which is what made the unit of production a statement the layer has to make.
+which is what made the unit of production a statement the layer has to make. The
+seventh added Lisp, whose product is a fasl for a library and a saved executable
+image for a program, which is what made one language state two forms.
 
 The specification names five supported languages, C, C++, Perl, Java, and Lisp,
-and six destination platforms. Four of the five are implemented, Java last; Lisp
-follows at the seventh milestone, and of the platforms only Windows is done. The
-design this document records stands unchanged apart from one boundary amendment,
-stated under Module boundaries. The omissions each milestone left are stated
-under Progress.
+and six destination platforms. All five languages are implemented; of the
+platforms, only Windows is. The design this document records stands unchanged
+apart from one boundary amendment, stated under Module boundaries. The omissions
+each milestone left are stated under Progress.
 * Architectural position
 
 lispmake is a metabuild system. A project describes itself in lispmake.lisp, in
@@ -212,6 +213,8 @@ the layer is the extension point for every language added afterwards.
 | translation-suffix    | the suffix one translated source takes             |
 | artifact-file-name    | the file name of a build target's artifact         |
 | entry-point-policy    | whether the language takes an entry point          |
+| accepts-include-directories-p | whether it reads include directories        |
+| accepts-definitions-p | whether it reads compiler definitions              |
 | linkable-p            | whether a linker can collect its artifacts         |
 | dependency-strategy   | how dependencies between sources are discovered    |
 
@@ -347,12 +350,14 @@ One file per module, one package per module.
       toolchain.lisp
       gnu.lisp
       jdk.lisp
+      sbcl.lisp
     language/
       language.lisp
       c.lisp
       cxx.lisp
       perl.lisp
       java.lisp
+      lisp.lisp
     generator/
       generator.lisp
       ninja.lisp
@@ -768,6 +773,59 @@ requirement of the library; usage requirements in general; library versioning;
 language standards and optimisation; Lisp; the remaining platforms; and any
 notion of installing anything outside the build directory.
 
+** Milestone 7: Lisp, and a language whose product is an image
+
+Complete and verified on Microsoft Windows, with Steel Bank Common Lisp 2.6.10.
+
+What the milestone established:
+
+- One language states two production forms, because a Lisp library and a Lisp
+  program are produced differently. The library is the set of fasls its sources
+  compile to, and nothing collects them. The program is those fasls loaded and
+  then written out as an image. The layer asks for a form by kind, which is why
+  it was written that way at the sixth milestone.
+- A step may now be one invocation of one program that does three things:
+  compile a source, load it, and dump the image. The toolchain renders it as a
+  sequence of forms read by one program, not as a sequence of programs, so the
+  platform has nothing to chain.
+- The sources of a program are compiled and loaded in the order they are
+  declared, and the build description says so. A source that defines a package
+  must be read before a later source can be read in that package, so the order
+  is part of what the project states rather than an accident of the graph.
+- A failed compilation fails the step. The compiler reports a failed
+  compilation by returning nil rather than by signalling, so the form tests the
+  answer and exits with a code; a build that ignored it would keep an older
+  fasl and call the work done.
+- An entry point is a function designator, package and all, and it travels in
+  the image, so a saved program needs no interpreter to find where it starts.
+- A language now refuses the compiler requests it does not read. Include
+  directories and definitions belong to the tradition of C, and a language that
+  reads neither refuses both rather than accepting them in silence.
+
+Verification performed:
+
+| What                            | Result                                |
+|---------------------------------+---------------------------------------|
+| Compilation of every file       | no warning, no note                   |
+| The Lisp project, resolved      | a fasl edge and an image edge         |
+| Ninja                           | the fasl and the image, program runs  |
+| The program, given an argument  | the argument is rendered              |
+| The image                       | a program of about forty megabytes    |
+| A second ninja                  | no work to do                         |
+| The library source touched      | its fasl alone rebuilt                |
+| The program's source touched    | the edge ran, the image was written   |
+| Make                            | the fasl and the image, program runs  |
+| A source that does not compile  | the step fails, naming the source     |
+| A shared library in Lisp        | error naming the kind and language    |
+| A Lisp program, no entry point  | error naming the build target         |
+| Definitions on a Lisp target    | error naming the key and language     |
+| A dependency in Lisp            | error naming both build targets       |
+| The other three projects        | resolve, build, and run               |
+
+Still deferred: a Lisp dependency, which is a load path; usage requirements in
+general; library versioning; language standards and optimisation; the remaining
+platforms; and any notion of installing anything outside the build directory.
+
 * Decisions
 
 The operator has ruled on every question this draft raised. Each ruling is
@@ -826,3 +884,11 @@ explicitly in the build description and resolved by that designation, or
 discovered by searching the path for known drivers. This draft proceeds on
 designation without search order, because a search order is a hidden default and
 the first rule of every layer forbids one. Correct this if it is wrong.
+
+A second question waits for a ruling. C and C++ express a dependency as a link,
+so a library's artifact can be named on a command line. Java and Lisp express
+one as a search path: a class path for one, a load path for the other. Either
+the language states what a dependency means to it, or the project writes the
+path for each of its build targets; the first keeps the description smaller and
+the second keeps the layer thinner. Until it is ruled, a Java or Lisp build
+target refuses a dependency rather than accepting one in silence.
