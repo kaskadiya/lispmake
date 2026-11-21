@@ -13,7 +13,8 @@ how to use it.
 * Requirements
 
 SBCL, Ninja, and a GNU-family compiler: gcc and g++ of the GNU Compiler
-Collection, or clang and clang++ of LLVM.
+Collection, or clang and clang++ of LLVM. A project in Java needs a Java
+Development Kit instead, and a project in Lisp needs SBCL as its compiler.
 
 Lispmake runs in one of two ways. bin/lispmake.cmd loads the system from this
 repository at every invocation, so it always runs the current source, and it
@@ -41,7 +42,7 @@ And beside it, lispmake.lisp:
 
 #+begin_src lisp
   (declare-project "hello"
-    :toolchain :gcc
+    :toolchains (list :gcc)
     :build-targets
     (list
      (declare-executable "hello"
@@ -56,16 +57,26 @@ project; anything before it may compute what the description needs.
 
 | Form                   | Keys                                             |
 |------------------------+--------------------------------------------------|
-| declare-project        | :name, :version, :toolchain, :build-targets      |
+| declare-project        | :name, :version, :toolchains, :build-targets     |
 | declare-executable     | :language, :sources, :include-directories,       |
-|                        | :definitions, :dependencies                      |
-| declare-static-library | the same keys as declare-executable              |
-| declare-shared-library | the same keys as declare-executable              |
+|                        | :definitions, :dependencies, :entry-point        |
+| declare-static-library | the same keys, without :entry-point              |
+| declare-shared-library | the same keys, without :entry-point              |
 | declare-staged-target  | :language, :sources                              |
 | definition             | a name, and an optional value                    |
 
-The toolchain is :gcc or :clang, and is required only when a language translates
-its sources. The language is :c, :cxx, or :perl.
+The toolchains are the compiler families the project permits, written as a list:
+:gcc, :clang, or :jdk. A language present in the project is served by exactly
+one declared family, and a project whose languages all stage their sources
+declares none. Two families serving one language is an error naming both, rather
+than a precedence rule the project cannot see.
+
+The language is :c, :cxx, :perl, or :java.
+
+The :entry-point key names where a program starts, for a language that requires
+one: the class a Java program begins in, or the function a Lisp program begins
+at. The languages of the C tradition start where the system starts them and
+refuse the key, so neither an omission nor a surplus passes unnoticed.
 
 The :sources and :include-directories keys hold paths relative to the project
 root, written as strings. Headers are not listed among sources: they are found
@@ -90,6 +101,13 @@ consumer can never link against a library the build did not produce.
 A staged build target produces nothing but its own sources, copied beneath the
 build directory at the paths they carry. That is what a language without a
 compiler does instead of translating, and it takes no dependency.
+
+A Java build target is a package. Its sources are translated in one pass,
+because the compiler writes classes at the paths their packages declare, and one
+source may yield classes it does not name, so an object per source is not
+something Java has. An executable is a jar carrying the class it starts at; a
+static library is a jar; the shared library kind is refused, because the Java
+platform distinguishes no such pair.
 
 * Running lispmake
 
@@ -118,6 +136,20 @@ pointing the interpreter at the staged tree:
   ninja -C example\announcement-perl\build
   perl -I example\announcement-perl\build\lib example\announcement-perl\build\bin\announce.pl
 #+end_example
+
+A Java project produces jars, and the Java launcher runs one:
+
+#+begin_example
+  bin\lispmake.cmd example\announcement-java
+  ninja -C example\announcement-java\build
+  java -jar example\announcement-java\build\announce.jar
+#+end_example
+
+That project asks the platform to chain two commands into one step, the compiler
+and then the archive tool. Ninja on Windows starts a program directly, with no
+command line for anything to read, so the platform hands the chain to the
+system's own interpreter; Make runs every recipe through a shell already, and
+needs no such help.
 
 A build directory belongs to one executor. Ninja consumes the dependency files
 it reads and keeps its own record of what it discovered, so writing both kinds
@@ -191,30 +223,41 @@ whose sources are a module under lib/ and a program under bin/, copied to the
 same paths inside the build directory. It names no toolchain, because nothing
 about it is compiled.
 
+example/announcement-java is the third: a library jar and a program jar from one
+invocation, each produced by one edge of two commands, the compiler's and the
+archive tool's. Its program jar carries the class it starts at, so the launcher
+needs nothing but the file.
+
 * Diagnostics
 
 lispmake names what is wrong, and exits with status 1:
 
 - a dependency that is not declared, naming both build targets
 - a dependency upon a program
+- a dependency in a language that collects none into its artifact
 - a cycle among build targets, drawn out as a chain
 - two build targets of one name
 - two sources that would share one object
 - a header listed among sources
 - a source that does not exist
 - a language or a toolchain that is not defined
+- two families serving one language, or none serving it
+- a program that names no entry point, or any other build target that names one
 - an absolute path where a relative path is required
 - a directory that holds no lispmake.lisp
 
 * Current limits
 
 Windows is the only platform with a module so far; the destination platforms the
-specification names are served as their modules are written. C, C++, and Perl
-have language modules, and the Perl one stages its sources rather than compiling
-them. Ninja and GNU Make are both served.
+specification names are served as their modules are written. C, C++, Perl, and
+Java have language modules. The Perl one stages its sources rather than
+compiling them, and the Java one translates a whole build target in one pass and
+packages it. Ninja and GNU Make are both served.
 
 A library states no usage requirements yet, so a program that includes a
-library's header lists that include directory itself. Shared libraries are not
+library's header lists that include directory itself. A Java build target takes
+no dependency either: the class path a consumer would need is a usage
+requirement of the same kind, and waits for it. Shared libraries are not
 versioned. Optimisation, warning policy, and language standards are not yet
 expressible. A path containing a space cannot be given to Make, which separates
 prerequisites on spaces and offers no quoting for them. Nothing is installed

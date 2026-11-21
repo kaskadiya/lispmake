@@ -8,17 +8,21 @@ README.org. The governing specification is agents.org.
 
 * Status
 
-Five milestones are complete and verified. The first emitted one C executable.
+Six milestones are complete and verified. The first emitted one C executable.
 The second added compiler-written dependency files, a C++ language module, and a
 driver chosen by language. The third added static and shared libraries and
 dependencies between build targets. The fourth added the GNU Make backend. The
 fifth added Perl, whose production step stages rather than translates, which is
-what made the language layer language-shaped rather than compiler-shaped.
+what made the language layer language-shaped rather than compiler-shaped. The
+sixth added Java, whose production step translates a whole build target at once,
+which is what made the unit of production a statement the layer has to make.
 
-The specification names three supported languages, C, C++, and Perl, and six
-destination platforms. All three languages are implemented; of the platforms,
-only Windows is. The design this document records stands unchanged; the omissions
-each milestone left are stated under Progress.
+The specification names five supported languages, C, C++, Perl, Java, and Lisp,
+and six destination platforms. Four of the five are implemented, Java last; Lisp
+follows at the seventh milestone, and of the platforms only Windows is done. The
+design this document records stands unchanged apart from one boundary amendment,
+stated under Module boundaries. The omissions each milestone left are stated
+under Progress.
 * Architectural position
 
 lispmake is a metabuild system. A project describes itself in lispmake.lisp, in
@@ -116,14 +120,20 @@ Each layer answers one question and is ignorant of the answers to the others.
 |-----------+------------------------------------------------+----------------------------------|
 | Platform  | conventions of one operating system            | compilers and build executors    |
 | Toolchain | one concrete compiler driver and its options   | build executors                  |
-| Language  | how one language's sources become objects and  | operating systems, compilers,    |
-|           | links                                          | executors                        |
+| Language  | how one language's sources become artifacts    | compilers, build executors       |
 | Generator | the syntax of one build executor               | how the graph was derived        |
 
 The three layers named in the specification, platform, language, and generator,
 are joined by the toolchain layer because compiler options are the one thing
 that belongs to neither the operating system nor the language nor the executor.
 Naming it as a layer keeps the other three clean.
+
+One boundary was amended at the sixth milestone. A language may consult the
+platform for the file name of a product, and nothing else. The rule that naming
+belongs to the platform holds exactly where systems differ, which is the reason
+it was written; a product whose name no system varies, such as the package of a
+Java build target, is named by the language that states what the product is. The
+arrow still runs one way: a platform knows no language.
 
 ** Platform layer
 
@@ -144,6 +154,8 @@ Generic functions, dispatched on the platform class:
 | shared-library-file-name | the file name of a shared library called NAME     |
 | import-library-file-name | the file a consumer links, for that library NAME  |
 | quote-command-word       | a word rendered safe for the system parser        |
+| command-separator        | the word that chains one command to the next      |
+| chain-command            | a sequence of commands as one command line        |
 | copy-command-words       | the words that copy one file to another           |
 
 File naming belongs to this layer because it is exactly where systems differ: a
@@ -156,6 +168,15 @@ The word for copying a file belongs here for the same reason. A staged language
 does nothing else, and every system spells it differently; on Windows the
 system's own copy command reads only the reverse solidus as a separator, so the
 platform converts the paths the emitters write.
+
+The chaining of commands belongs here for a third reason. A step may need two
+programs in order, and whether a chain needs the system's own interpreter
+depends on how a program is started there: a process on Windows receives an
+array of arguments and reads no line at all, so the chain must be handed to the
+interpreter, while a shell already reads the line and needs nothing. The
+platform answers, because the answer is about the system; the executor says
+whether it needs the answer, because that is about the executor. The emitter
+receives one command line, quoted, and applies only its own grammar's escaping.
 
 The layer must not choose optimisation levels, warning policy, language
 standards, or the spelling of any compiler option; those are toolchain
@@ -178,34 +199,55 @@ class.
 ** Language layer
 
 A language value states what one language does with its sources, and how they
-become artifacts. The supported languages are C, C++, and Perl, and the layer is
-the extension point for every language added afterwards; all three have modules.
+become artifacts. The supported languages are C, C++, Perl, Java, and Lisp, and
+the layer is the extension point for every language added afterwards.
 
-| Function             | Returns                                              |
-|----------------------+------------------------------------------------------|
-| language-designation | the keyword a build target names it by               |
-| source-extensions    | extensions this language claims                      |
-| header-extensions    | extensions it treats as headers                      |
-| source-kind          | a source, a header, or neither, from the extension   |
-| production-kind      | :translation or :staging                             |
-| dependency-strategy  | how header dependencies are discovered               |
+| Function              | Returns                                            |
+|-----------------------+----------------------------------------------------|
+| language-designation  | the keyword a build target names it by             |
+| source-extensions     | extensions this language claims                    |
+| header-extensions     | extensions it treats as headers                    |
+| source-kind           | a source, a header, or neither, from the extension |
+| production-form       | what the language does with one kind of target     |
+| translation-suffix    | the suffix one translated source takes             |
+| artifact-file-name    | the file name of a build target's artifact         |
+| entry-point-policy    | whether the language takes an entry point          |
+| linkable-p            | whether a linker can collect its artifacts         |
+| dependency-strategy   | how dependencies between sources are discovered    |
 
-Production kind is the statement this layer exists to make possible. A language
-that translates turns a source into an object and objects into an artifact, and
-its toolchain must be interrogated. A language that stages places each source
-beneath the build directory as it stands: it needs no toolchain, and produces no
-object. Perl is of the second kind, and nothing about it is a compiler
+Production form is the statement this layer exists to make possible, and it is
+asked per kind of build target, because one language may produce one kind one
+way and another kind another way. A language whose form is :staging places each
+source beneath the build directory as it stands: it needs no toolchain, and
+produces no object. Perl is of that form, and nothing about it is a compiler
 invocation, so a project of staged sources asks no compiler for anything and its
 build file records no toolchain.
+
+The other forms divide on a question the earlier milestones never had to ask:
+what the unit of production is. A translating language answers "one source",
+because a source becomes an object that something else collects. Java answers
+"one build target", because its compiler writes classes at the paths their
+packages declare, and one source may yield classes no source names; an object
+per source is not something that language has. A form therefore states both what
+happens to a source and how much of the build target happens at once, and the
+stage that resolves dispatches on it rather than on a compiler's shape.
+
+Because a product may be one no object names, the language also names the
+product: it returns the file name of the artifact, and the suffix that one
+translated source takes. Resolution asks, and assembles no name of its own.
+
+A language further states where a program starts, and whether a linker can
+collect its artifacts. Those are the two questions that decide whether a
+dependency can exist at all, and nothing above the layer knows their answers.
 
 Language rules speak in abstract requests, never in flags. A C source asks for a
 set of definitions and include directories and names its language, so that the
 toolchain can choose the driver; the toolchain renders those requests into words.
 
 Extension claims must not overlap. Two languages claiming one extension is an
-error at resolution time, not a silent precedence rule. A build target whose kind
-disagrees with its language's production kind is an error too, named as such,
-rather than a target that quietly produces nothing.
+error at resolution time, not a silent precedence rule. A build target of a kind
+its language cannot produce is an error too, named as such, rather than a target
+that quietly produces nothing.
 
 ** Toolchain layer
 
@@ -214,25 +256,41 @@ identity, its family, its version, and its answers to capability questions.
 Interrogation happens once per resolution, and the answers live in the resolved
 graph, never in a global variable or a cache file.
 
-| Function                | Returns                                          |
-|-------------------------+--------------------------------------------------|
-| discover-toolchain      | a toolchain value for a designation, or an error |
-| toolchain-identifications | what each driver said about itself             |
-| compile-driver          | the program that compiles one language           |
-| link-driver             | the program that links one language              |
-| archive-driver          | the program that collects a static library       |
-| render-compile-step     | words for one compile step                       |
-| render-archive-step     | words for one archiving                          |
-| render-link-step        | words for one linking                            |
+| Function                  | Returns                                          |
+|---------------------------+--------------------------------------------------|
+| discover-toolchain        | a toolchain value for a designation, or an error |
+| toolchain-identifications | what each driver said about itself               |
+| toolchain-languages       | the languages this family compiles               |
+| compile-driver            | the program that compiles one language           |
+| link-driver               | the program that links one language              |
+| archive-driver            | the program that collects a static library       |
+| render-compile-step       | the commands of one compile step                 |
+| render-archive-step       | the commands of one archiving                    |
+| render-link-step          | the commands of one linking                      |
+| render-packaging-step     | the commands of one translation and packaging    |
+| render-image-step         | the commands of one translation into an image    |
 
 This layer alone knows the spelling "-O2", "-std=c17", "/std:c++20",
 "-Wl,--as-needed", or "-shared". Everything above it asks for an effect and
 receives words.
 
-The initial population is the GNU family: the GNU Compiler Collection and LLVM
-clang, on the platforms this project begins with. MSVC is deferred by ruling,
-and one class per family keeps that addition confined to this layer when it
-arrives.
+A renderer returns commands, not one command. A step may need two programs to
+produce its artifact, as a Java build target needs its compiler and then its
+archive tool, and the word that chains them belongs to the platform. Every
+renderer returns a list, even where it holds one, so a caller never has to know
+which shape it will get.
+
+A project declares the families it permits, as a list, and resolution assigns
+each language present in the project to the family that serves it. Exactly one
+family serves each language: none is an error, and two is an error naming both.
+So a project names no driver, no language module names a family, and a project
+that mixes C with Java declares gcc and the kit together.
+
+The population is the GNU family, the GNU Compiler Collection and LLVM clang,
+and the Java Development Kit. MSVC is deferred by ruling, and one class per
+family keeps that addition confined to this layer when it arrives. A family that
+is not a compiler at all fits the same protocol: the kit is interrogated once
+like any other, and its own archive tool answers for packaging.
 
 A family holds one driver per language: gcc compiles C and g++ compiles C++,
 clang and clang++ likewise. Which program a language requires is a fact about
@@ -288,14 +346,17 @@ One file per module, one package per module.
     toolchain/
       toolchain.lisp
       gnu.lisp
+      jdk.lisp
     language/
       language.lisp
       c.lisp
       cxx.lisp
+      perl.lisp
+      java.lisp
     generator/
       generator.lisp
       ninja.lisp
-      makefile.lisp
+      make.lisp
 #+end_example
 
 The system definition is lispmake.asd at the repository root. Package names
@@ -311,7 +372,7 @@ Permitted dependencies run one way only:
 | model        | nothing                                |
 | platform     | model                                  |
 | toolchain    | model                                  |
-| language     | model                                  |
+| language     | model, platform                        |
 | resolution   | model, platform, toolchain, language   |
 | generator    | model, platform                        |
 | description  | model                                  |
@@ -340,13 +401,17 @@ direction of the arrows honest.
 3. Static and shared libraries, and dependencies between targets.
 4. Makefile emitter.
 5. Perl: a staged module tree and a staged program, with no compiler involved.
-6. The remaining destination platforms verified end to end.
+6. Java: a whole build target translated in one pass and packaged as one jar.
+7. Lisp: a fasl tree for a library, and a saved image for a program.
+8. The remaining destination platforms verified end to end.
 
-The order was confirmed twice by the operator: the library milestone precedes
-the platform milestone, so that library conventions are settled against one
-system and generalised afterwards; and the Makefile backend precedes Perl, so
-that the generator layer is proved by a second backend before the language layer
-is stretched by a language that has no compiler.
+The order was confirmed by the operator three times: the library milestone
+precedes the platform milestone, so that library conventions are settled
+against one system and generalised afterwards; the Makefile backend precedes
+Perl, so that the generator layer is proved by a second backend before the
+language layer is stretched by a language that has no compiler; and Java and
+Lisp precede the platforms, because both are verifiable on the host at hand
+while the platforms need an emulator and images that are not installed on it.
 
 * Progress
 
@@ -639,6 +704,70 @@ Still deferred: usage requirements of a library, library versioning, language
 standards and optimisation, compiled Perl extensions, the remaining platforms,
 and any notion of installing staged files outside the build directory.
 
+** Milestone 6: Java, and a language whose unit is the build target
+
+Complete and verified on Microsoft Windows, with the Java Development Kit
+26.0.2 and its archive tool.
+
+What the milestone established:
+
+- A language states what it does with the sources of one kind of build target,
+  and resolution dispatches on that statement. The two values the earlier
+  milestones needed, translation and staging, gave way to six named forms, so
+  that a language whose product is a whole build target has somewhere to say so.
+- A Java build target is translated in one pass and packaged in the same step.
+  The compiler writes classes at the paths their packages declare, and one
+  source may yield classes no source names, so an object per source is not
+  something the language has. The class root is no node of the graph, because
+  nothing consumes it.
+- A step may be two commands. The graph carries commands, each a list of words,
+  and the platform turns a sequence into one command line: under Ninja on
+  Windows that means handing the chain to the interpreter, since a process there
+  receives an array of arguments and reads no line. The Makefile backend asks
+  for no interpreter, because Make runs every recipe through a shell already.
+- A project declares the toolchain families it permits, as a list. Resolution
+  interrogates each and assigns every language present to the one that serves
+  it; none serving it, or two, is an error naming what is wrong.
+- The kit is interrogated like any other family. Its compiler is the one the
+  system's path provides; its archive tool is not, where the launcher exposes
+  the compiler and not the archiver, so the kit is asked for its own directory
+  and the program is named there.
+- A language names its own artifact, and the suffix one translated source takes.
+  The language layer may consult the platform for that name, which is the
+  boundary amendment recorded under Module boundaries.
+- An entry point is declared where a language requires one, and refused where a
+  language starts where the system starts it.
+- The aggregate edge now names the outputs no other edge consumes, rather than
+  every edge whose rule is not a compilation, so a project whose products are
+  jars builds completely without a rule-naming convention.
+
+Verification performed:
+
+| What                                | Result                              |
+|-------------------------------------+-------------------------------------|
+| Compilation of every file           | no warning, no note                 |
+| The Java project, resolved          | two edges of two commands each      |
+| Ninja                               | both jars produced, program runs    |
+| The program, given an argument      | the argument is rendered            |
+| The library jar                     | holds the class its source declares |
+| A second ninja                      | no work to do                       |
+| One library source touched          | that jar alone rebuilt              |
+| Make                                | both jars produced, program runs    |
+| The C project, unchanged            | resolves, builds, and runs          |
+| The Perl project, unchanged         | stages, and the program runs        |
+| A shared library in Java            | error naming the kind and language  |
+| A Java program, no entry point      | error naming the build target       |
+| An entry point on a C program       | error naming it and the language    |
+| A dependency in Java                | error naming both build targets     |
+| Two families serving one language   | error naming both                   |
+| No family serving a language        | error naming the language           |
+| An unknown family                   | error naming the designation        |
+
+Still deferred: a Java dependency, which is a class path and therefore a usage
+requirement of the library; usage requirements in general; library versioning;
+language standards and optimisation; Lisp; the remaining platforms; and any
+notion of installing anything outside the build directory.
+
 * Decisions
 
 The operator has ruled on every question this draft raised. Each ruling is
@@ -669,6 +798,14 @@ question.
 13. Installation: none yet. Every artifact stays under the build directory, and a
     Perl project points PERL5LIB at the staged tree.
 14. Order: the Makefile backend, then Perl, then the remaining platforms.
+15. Order, revised: Java, then Lisp, then the remaining platforms.
+16. Java product: a jar for a library, and a jar carrying its main class for a
+    program. The shared library kind is refused, because the Java platform
+    distinguishes no such pair.
+17. Lisp product: a fasl for each source where the target is a library, and an
+    executable image saved from SBCL where it is a program.
+18. Toolchains: a project declares the families it permits, as a list, and each
+    language present is served by exactly one of them.
 
 Ruling 4 is narrow on purpose. ASDF loads lispmake; it does not shape it.
 Nothing in the three stages depends upon it, and a layer that came to depend on
