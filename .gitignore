@@ -1,2 +1,4 @@
-# Generated build directories.
+# Generated build directories. A second one holds the other executor's output,
+# and a saved image is about forty megabytes.
 build/
+build-*/

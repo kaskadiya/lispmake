@@ -37,3 +37,9 @@
 
 (defmethod linkable-p ((language cxx-language))
   t)
+
+(defmethod accepts-include-directories-p ((language cxx-language))
+  t)
+
+(defmethod accepts-definitions-p ((language cxx-language))
+  t)

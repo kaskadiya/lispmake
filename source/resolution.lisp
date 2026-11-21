@@ -168,6 +168,7 @@ does with the sources of its kind."
     (dolist (source (build-target-sources build-target))
       (validate-source source language build-target environment))
     (check-entry-point build-target language kind)
+    (check-compiler-requests build-target language)
     (case form
       (:staging
        (staged-edges build-target language platform source-prefix))
@@ -209,6 +210,21 @@ what its language takes."
              ((and (not (eq kind :executable)) entry-point)
               (error "Build target ~A is a library, and declares the entry point ~S; only a program starts somewhere."
                      name entry-point)))))))
+
+(defun check-compiler-requests (build-target language)
+  "Signal an error where a build target declares a compiler request that its
+language does not read. A request accepted in silence would be a default the
+project cannot see."
+  (let ((name (build-target-name build-target))
+        (designation (language-designation language)))
+    (when (and (build-target-include-directories build-target)
+               (not (accepts-include-directories-p language)))
+      (error "Build target ~A declares include directories, but the language ~S reads none."
+             name designation))
+    (when (and (build-target-definitions build-target)
+               (not (accepts-definitions-p language)))
+      (error "Build target ~A declares definitions, but the language ~S reads none."
+             name designation))))
 
 (defun translated-edges (build-target language platform toolchain source-prefix table)
   "Return the edges that translate the sources of BUILD-TARGET and collect the

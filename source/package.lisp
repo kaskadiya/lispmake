@@ -86,6 +86,13 @@ the same option words for the purposes of this milestone.")
 that turn a class root into a packaged artifact.")
   (:export #:jdk-toolchain))
 
+(defpackage #:lispmake.toolchain.sbcl
+  (:use #:common-lisp #:lispmake.model #:lispmake.toolchain)
+  (:documentation
+   "Steel Bank Common Lisp: one program that compiles a source, loads what it
+compiled, and writes out the image it is running in.")
+  (:export #:sbcl-toolchain))
+
 (defpackage #:lispmake.language
   (:use #:common-lisp #:lispmake.model #:lispmake.platform)
   (:documentation
@@ -96,8 +103,9 @@ compilers or of build executors.")
   (:export #:language #:language-designation
            #:source-extensions #:header-extensions #:source-kind
            #:dependency-strategy #:production-form #:translation-suffix
-           #:artifact-file-name #:entry-point-policy #:linkable-p
-           #:make-language))
+           #:artifact-file-name #:entry-point-policy
+           #:accepts-include-directories-p #:accepts-definitions-p
+           #:linkable-p #:make-language))
 
 (defpackage #:lispmake.language.c
   (:use #:common-lisp #:lispmake.language #:lispmake.platform)
@@ -122,6 +130,13 @@ translates.")
    "The Java language module, whose production step translates a whole build
 target in one pass and packages it.")
   (:export #:java-language))
+
+(defpackage #:lispmake.language.lisp
+  (:use #:common-lisp #:lispmake.language #:lispmake.platform)
+  (:documentation
+   "The Lisp language module, whose product is a fasl for a library and a saved
+image for a program.")
+  (:export #:lisp-language))
 
 (defpackage #:lispmake.resolution
   (:use #:common-lisp #:lispmake.model #:lispmake.platform

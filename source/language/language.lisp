@@ -85,6 +85,21 @@ program must name where it starts and a library must not.")
   (:method ((language language))
     :forbidden))
 
+(defgeneric accepts-include-directories-p (language)
+  (:documentation
+   "Whether LANGUAGE reads a declaration of include directories. The key belongs
+to the languages of the C tradition; a language that reads none refuses it
+rather than accepting it in silence.")
+  (:method ((language language))
+    nil))
+
+(defgeneric accepts-definitions-p (language)
+  (:documentation
+   "Whether LANGUAGE reads a declaration of compiler definitions. A language
+without a preprocessor refuses the key rather than accepting it in silence.")
+  (:method ((language language))
+    nil))
+
 (defgeneric linkable-p (language)
   (:documentation
    "Whether an artifact of LANGUAGE can be collected by a linker, and so be a
