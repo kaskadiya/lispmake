@@ -11,6 +11,21 @@
   (:documentation
    "One build executor's syntax. One subclass per executor, in one file each."))
 
+(defgeneric generator-designation (generator)
+  (:documentation
+   "The keyword naming GENERATOR, as the command line names it."))
+
+(defgeneric generator-file-name (generator)
+  (:documentation
+   "The name of the file GENERATOR writes inside the build directory."))
+
+(defgeneric generator-for (designation platform)
+  (:documentation
+   "Return the backend that DESIGNATION names, constructed for PLATFORM.")
+  (:method (designation platform)
+    (declare (ignore platform))
+    (error "No generator module recognises the designation ~S." designation)))
+
 (defgeneric emit (generator graph stream)
   (:documentation
    "Write GRAPH to STREAM in the syntax of GENERATOR, and return nothing."))

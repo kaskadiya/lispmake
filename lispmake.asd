@@ -21,5 +21,6 @@
      (:file "resolution")
      (:file "generator/generator")
      (:file "generator/ninja")
+     (:file "generator/make")
      (:file "description")
      (:file "command-line")))))

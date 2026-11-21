@@ -101,12 +101,19 @@ that graph for inspection. The only stage that inspects the machine.")
   (:documentation
    "The protocol every build executor's backend implements. This package knows
 nothing of how the graph was derived.")
-  (:export #:generator #:generator-platform #:emit #:emit-rule #:emit-edge))
+  (:export #:generator #:generator-platform
+           #:generator-designation #:generator-file-name #:generator-for
+           #:emit #:emit-rule #:emit-edge))
 
 (defpackage #:lispmake.generator.ninja
   (:use #:common-lisp #:lispmake.model #:lispmake.platform #:lispmake.generator)
   (:documentation "The Ninja backend.")
   (:export #:ninja-generator))
+
+(defpackage #:lispmake.generator.make
+  (:use #:common-lisp #:lispmake.model #:lispmake.platform #:lispmake.generator)
+  (:documentation "The GNU Make backend.")
+  (:export #:make-generator))
 
 (defpackage #:lispmake.description
   (:use #:common-lisp #:lispmake.model)

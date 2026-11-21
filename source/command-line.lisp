@@ -16,34 +16,34 @@ program itself, so the interface receives what follows it."
   (sb-ext:exit :code (main (rest sb-ext:*posix-argv*))))
 
 (defun run (arguments)
-  (multiple-value-bind (print-graph build-directory project-directory)
+  (multiple-value-bind (print-graph build-directory project-directory generator-designation)
       (parse-arguments arguments)
     (let* ((root (project-root project-directory))
            (project (describe-project root))
+           (platform (host-platform))
            (environment (make-environment
                          :project-root root
                          :build-directory build-directory
-                         :platform (host-platform)
+                         :platform platform
                          :toolchain (discover-toolchain (project-toolchain project))))
            (graph (resolve project environment)))
       (if print-graph
           (progn
             (write-resolved-graph graph *standard-output*)
             0)
-          (emit-build-file graph environment)))))
+          (emit-build-file graph environment
+                           (generator-for generator-designation platform))))))
 
-(defun emit-build-file (graph environment)
-  "Write the build file of GRAPH into the build directory, and return an exit
-code."
+(defun emit-build-file (graph environment generator)
+  "Write the build file of GRAPH with GENERATOR, and return an exit code."
   (let* ((directory (merge-pathnames
                      (concatenate 'string
                                   (environment-build-directory environment)
                                   "/")
                      (environment-project-root environment)))
-         (file (merge-pathnames "build.ninja" directory))
-         (generator (make-instance 'ninja-generator
-                                   :platform (environment-platform environment))))
+         (file (merge-pathnames (generator-file-name generator) directory)))
     (ensure-directories-exist directory)
+    (ensure-output-directories graph directory)
     (with-open-file (stream file
                             :direction :output
                             :if-exists :supersede
@@ -51,6 +51,16 @@ code."
       (emit generator graph stream))
     (format t "~&Wrote ~A~%" (namestring file))
     0))
+
+(defun ensure-output-directories (graph directory)
+  "Create the directories that hold the outputs of GRAPH. Ninja makes them
+itself; Make does not, so the graph's own outputs say where they must exist."
+  (dolist (edge (resolved-graph-edges graph))
+    (dolist (output (edge-outputs edge))
+      (let ((slash (position #\/ output :from-end t)))
+        (when slash
+          (ensure-directories-exist
+           (merge-pathnames (subseq output 0 (1+ slash)) directory)))))))
 
 (defun project-root (directory)
   "Return DIRECTORY as a directory pathname with its components resolved."
@@ -67,7 +77,8 @@ code."
 directory, and the project directory."
   (let ((print-graph nil)
         (build-directory "build")
-        (project-directory "."))
+        (project-directory ".")
+        (generator-designation :ninja))
     (loop while arguments
           do (let ((argument (pop arguments)))
                (cond ((string= argument "--print-resolved-graph")
@@ -76,6 +87,11 @@ directory, and the project directory."
                       (unless arguments
                         (error "The option --build-directory requires a directory."))
                       (setf build-directory (pop arguments)))
+                     ((string= argument "--generator")
+                      (unless arguments
+                        (error "The option --generator requires a designation."))
+                      (setf generator-designation
+                            (intern (string-upcase (pop arguments)) :keyword)))
                      ((string= argument "--usage")
                       (print-usage)
                       (sb-ext:exit :code 0))
@@ -84,15 +100,17 @@ directory, and the project directory."
                       (error "Unknown option ~A." argument))
                      (t
                       (setf project-directory argument)))))
-    (values print-graph build-directory project-directory)))
+    (values print-graph build-directory project-directory generator-designation)))
 
 (defun print-usage ()
   (format t "~&Usage: lispmake [OPTION]... [DIRECTORY]~%")
   (format t "~%")
   (format t "Read the build description in DIRECTORY (default: the current directory)~%")
-  (format t "and write a Ninja build file.~%")
+  (format t "and write a build file for one executor.~%")
   (format t "~%")
   (format t "  --print-resolved-graph  write the resolved graph to standard output only~%")
   (format t "  --build-directory DIR   write the build file here, relative to the~%")
   (format t "                          project root (default: build)~%")
+  (format t "  --generator NAME        write for the executor NAME: ninja (default),~%")
+  (format t "                          or make~%")
   (format t "  --usage                 write this message~%"))
