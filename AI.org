@@ -1209,6 +1209,10 @@ question.
     triple, and a driver that targets the Microsoft ABI gives its artifacts the
     Microsoft names and asks for an import library with /implib:. A GNU target
     keeps the system's conventions.
+30. Installing the tool: the standalone image is installed in the user's own bin
+    directory, by a script in bin that saves and copies. This is not the project
+    installation ruling 24 defers, which concerns the artifacts of a project, and
+    ruling 24 stands untouched.
 
 Ruling 4 is narrow on purpose. ASDF loads lispmake; it does not shape it.
 Nothing in the three stages depends upon it, and a layer that came to depend on
@@ -1234,6 +1238,13 @@ compiler discovers includes, because two executors read two mechanisms and an
 edge is the only thing both of them see. The alternative, letting each emitter
 infer the mechanism from the shape of a command, would have been a default no
 project could see and no emitter could refute.
+
+Ruling 30 is narrow: it settles where the tool goes, not what a project installs.
+The installed image cannot answer --version, because the SBCL runtime consumes
+that option before the image's own code is reached. The tool's own option is
+--usage, which now states the version on its first line. A tool that answers with
+the version of the implementation it was built by is a wart of the image rather
+than of the interface, and the readme names the option to ask.
 
 * Open
 

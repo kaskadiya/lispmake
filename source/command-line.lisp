@@ -130,8 +130,13 @@ directory, and the project directory."
                       (setf project-directory argument)))))
     (values print-graph build-directory project-directory generator-designation)))
 
+(defun version ()
+  "The version of this tool, which must agree with the system definition."
+  "0.1.0")
+
 (defun print-usage ()
-  (format t "~&Usage: lispmake [OPTION]... [DIRECTORY]~%")
+  (format t "~&lispmake ~A~%" (version))
+  (format t "Usage: lispmake [OPTION]... [DIRECTORY]~%")
   (format t "~%")
   (format t "Read the build description in DIRECTORY (default: the current directory)~%")
   (format t "and write a build file for one executor.~%")

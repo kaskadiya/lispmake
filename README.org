@@ -241,7 +241,8 @@ unaware of header changes. Give each executor its own directory.
 | --print-resolved-graph | write the resolved graph to standard output only |
 | --build-directory DIR  | write the build file here, relative to the root  |
 | --generator NAME       | write for the executor NAME: ninja, or make      |
-| --usage                | write a usage message                            |
+| --usage                | write a usage message, whose first line is the  |
+|                        | tool's version                                   |
 
 =--print-resolved-graph= is the way to see what lispmake decided before an
 executor is involved: every edge, its inputs and outputs, and the complete
@@ -267,7 +268,28 @@ was saved, so it must be saved again after any change to the source, or it will
 keep running the old code. And because it is an SBCL image, the runtime consumes
 its own options before lispmake sees the command line, so =--help= and
 =--version= report the runtime rather than the tool; the tool's own option is
-=--usage=.
+=--usage=, whose first line is the version.
+
+** Installing the tool
+
+The image is one file, so installing it is copying it to a directory on the path.
+=bin\install.cmd= does that: it saves a fresh image, copies it, and says where it
+went.
+
+#+begin_example
+  bin\install.cmd                    install to %USERPROFILE%\.local\bin
+  bin\install.cmd D:\tools\bin       install somewhere else
+  lispmake path\to\project           use the installed tool from anywhere
+#+end_example
+
+Reinstall after any change to the source, or the installed copy keeps the old
+code; the script always saves before it copies. Uninstalling is deleting one
+file: nothing else is written and no registry entry is made. If the destination
+is not on the path, the script says so rather than leaving a tool that exists but
+cannot be named.
+
+An installed image is still an SBCL image, so =lispmake --version= prints the
+runtime's version. The tool's own answer is =lispmake --usage=.
 
 * The generated file
 
@@ -383,9 +405,11 @@ a GNU build file names programs the path finds. clang is exercised here as a
 compiler that targets the Microsoft ABI, which is what the clang installed beside
 Visual Studio does; a clang built for a GNU system is untested until a platform
 module can serve one. A path containing a space cannot be given to Make, which
-separates prerequisites on spaces and offers no quoting for them. Nothing is
-installed outside the build directory: a Perl project points PERL5LIB at the
-staged tree.
+separates prerequisites on spaces and offers no quoting for them. Nothing a
+project produces is installed outside the build directory: a Perl project points
+PERL5LIB at the staged tree, and installing a project is a decision this document
+has not taken. Installing the tool itself is a separate matter, and Installing the
+tool covers it.
 
 * License
 
