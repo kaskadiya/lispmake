@@ -17,19 +17,25 @@
                       (check-dependencies build-targets table)
                       (order-build-targets build-targets table)))
            (toolchains (toolchains-for ordered environment))
-           (source-prefix (source-path-prefix environment)))
-      (let ((edges (loop for build-target in ordered
-                         append (resolve-build-target build-target environment
-                                                      platform toolchains
-                                                      source-prefix table))))
-        (check-output-collisions edges)
-        (make-resolved-graph
-         :rules (rule-names edges)
-         :edges (append edges (list (aggregate-edge edges)))
-         :default-outputs (list "all")
-         :toolchain-identifications
-         (loop for toolchain in toolchains
-               append (toolchain-identifications toolchain)))))))
+           (source-prefix (source-path-prefix environment))
+           (produced (make-hash-table :test #'equal))
+           (edges '()))
+      (dolist (build-target ordered)
+        (let ((target-edges (resolve-build-target build-target environment
+                                                  platform toolchains
+                                                  source-prefix table produced)))
+          (setf (gethash (build-target-name build-target) produced)
+                (loop for edge in target-edges
+                      append (edge-outputs edge)))
+          (setf edges (append edges target-edges))))
+      (check-output-collisions edges)
+      (make-resolved-graph
+       :rules (rule-names edges)
+       :edges (append edges (list (aggregate-edge edges)))
+       :default-outputs (list "all")
+       :toolchain-identifications
+       (loop for toolchain in toolchains
+             append (toolchain-identifications toolchain))))))
 
 (defun toolchains-for (build-targets environment)
   "Interrogate every declared toolchain when some build target produces by means
@@ -106,30 +112,31 @@ guessing it from the rule a step was given."
              (build-target-name build-target) dependency)))
 
 (defun check-dependencies (build-targets table)
-  "Signal an error unless every dependency of every build target is declared,
-and is a library whose artifact a linker can collect. A dependency on a program
-would say nothing a link could use, and a language that collects nothing says
-nothing either."
+  "Signal an error unless every dependency of every build target is declared, is
+a library, and is one the depending language can consume at all."
   (dolist (build-target build-targets)
     (let ((dependencies (build-target-dependencies build-target)))
       (when dependencies
-        (let* ((language (make-language (build-target-language build-target)))
-               (form (production-form language (build-target-kind build-target))))
-          (unless (member form '(:compile-and-link :compile-and-archive))
-            (error "Build target ~A depends on ~{~A~^, ~}, but the language ~S collects no dependency into the artifact it produces."
+        (let ((form (dependency-form (make-language
+                                      (build-target-language build-target)))))
+          (when (eq form :none)
+            (error "Build target ~A depends on ~{~A~^, ~}, but the language ~S consumes no dependency."
                    (build-target-name build-target)
                    dependencies
-                   (language-designation language)))))
+                   (build-target-language build-target)))))
       (dolist (dependency dependencies)
         (let ((dependency-target (dependency-target build-target dependency table)))
           (when (eq (build-target-kind dependency-target) :executable)
             (error "Build target ~A depends on the executable ~A; a build target may depend only on a library."
                    (build-target-name build-target)
                    dependency))
-          (unless (linkable-p (make-language
-                               (build-target-language dependency-target)))
-            (error "Build target ~A depends on ~A, whose language ~S produces nothing a linker collects."
+          (unless (eq (dependency-form (make-language
+                                        (build-target-language dependency-target)))
+                      (dependency-form (make-language
+                                        (build-target-language build-target))))
+            (error "Build target ~A is built from ~S and depends on ~A, which is built from ~S; a dependency is consumed the same way on both sides."
                    (build-target-name build-target)
+                   (build-target-language build-target)
                    dependency
                    (build-target-language dependency-target))))))))
 
@@ -157,9 +164,10 @@ on. Signal an error naming the cycle."
     (nreverse ordered)))
 
 (defun resolve-build-target (build-target environment platform toolchains
-                             source-prefix table)
+                             source-prefix table produced)
   "Return the edges that produce BUILD-TARGET, according to what its language
-does with the sources of its kind."
+does with the sources of its kind. PRODUCED holds the outputs of every build
+target resolved before this one, which is what a search path is made of."
   (let* ((language (make-language (build-target-language build-target)))
          (kind (build-target-kind build-target))
          (form (production-form language kind)))
@@ -169,25 +177,26 @@ does with the sources of its kind."
       (validate-source source language build-target environment))
     (check-entry-point build-target language kind)
     (check-compiler-requests build-target language)
+    (check-requests build-target language)
     (case form
       (:staging
        (staged-edges build-target language platform source-prefix))
       ((:compile-and-link :compile-and-archive)
        (translated-edges build-target language platform
                          (toolchain-serving toolchains language)
-                         source-prefix table))
+                         source-prefix table produced))
       (:compile-files
        (compiled-file-edges build-target language platform
                             (toolchain-serving toolchains language)
-                            source-prefix))
+                            source-prefix table produced))
       (:compile-and-package
        (packaging-edges build-target language platform
                         (toolchain-serving toolchains language)
-                        source-prefix))
+                        source-prefix table produced))
       (:compile-and-image
        (image-edges build-target language platform
                     (toolchain-serving toolchains language)
-                    source-prefix))
+                    source-prefix table produced))
       (t
        (error "The language ~S states no production form for the kind ~S."
               (language-designation language) kind)))))
@@ -221,28 +230,135 @@ project cannot see."
                (not (accepts-include-directories-p language)))
       (error "Build target ~A declares include directories, but the language ~S reads none."
              name designation))
+    (when (and (build-target-public-include-directories build-target)
+               (not (accepts-include-directories-p language)))
+      (error "Build target ~A declares public include directories, but the language ~S reads none."
+             name designation))
     (when (and (build-target-definitions build-target)
                (not (accepts-definitions-p language)))
       (error "Build target ~A declares definitions, but the language ~S reads none."
+             name designation))
+    (when (and (build-target-public-definitions build-target)
+               (not (accepts-definitions-p language)))
+      (error "Build target ~A declares public definitions, but the language ~S reads none."
              name designation))))
 
-(defun translated-edges (build-target language platform toolchain source-prefix table)
+(defun check-requests (build-target language)
+  "Signal an error where a build target asks for an effect its language does not
+implement. The value of a request the language does take is the toolchain's to
+spell, and its to refuse."
+  (dolist (request (build-target-requests build-target))
+    (unless (accepts-request-p language (car request))
+      (error "Build target ~A asks for ~S, but the language ~S reads no such request."
+             (build-target-name build-target)
+             (car request)
+             (language-designation language)))))
+
+(defun public-directories (build-target table)
+  "Return the include directories the dependencies of BUILD-TARGET require of it,
+transitively, in dependency order and without repetition. A build target's own
+directories are not among them: it always sees those."
+  (let ((directories '())
+        (visited (make-hash-table :test #'equal)))
+    (labels ((walk (target)
+               (dolist (dependency (build-target-dependencies target))
+                 (unless (gethash dependency visited)
+                   (setf (gethash dependency visited) t)
+                   (let ((dependency-target (dependency-target target dependency table)))
+                     (dolist (directory (build-target-public-include-directories
+                                         dependency-target))
+                       (unless (member directory directories :test #'string=)
+                         (setf directories (append directories (list directory)))))
+                     (walk dependency-target))))))
+      (walk build-target))
+    directories))
+
+(defun public-definition-list (build-target table)
+  "Return the definitions the dependencies of BUILD-TARGET require of it, in the
+same order and without repetition."
+  (let ((definitions '())
+        (visited (make-hash-table :test #'equal)))
+    (labels ((walk (target)
+               (dolist (dependency (build-target-dependencies target))
+                 (unless (gethash dependency visited)
+                   (setf (gethash dependency visited) t)
+                   (let ((dependency-target (dependency-target target dependency table)))
+                     (dolist (definition (build-target-public-definitions
+                                          dependency-target))
+                       (unless (member definition definitions :test #'equal)
+                         (setf definitions (append definitions (list definition)))))
+                     (walk dependency-target))))))
+      (walk build-target))
+    definitions))
+
+(defun effective-directories (build-target table)
+  "Return the include directories a compile step of BUILD-TARGET is given."
+  (let ((directories (build-target-include-directories build-target)))
+    (append directories
+            (remove-if (lambda (directory)
+                         (member directory directories :test #'string=))
+                       (public-directories build-target table)))))
+
+(defun effective-definitions (build-target table)
+  "Return the definitions a compile step of BUILD-TARGET is given."
+  (let ((definitions (build-target-definitions build-target)))
+    (append definitions
+            (remove-if (lambda (definition)
+                         (member definition definitions :test #'equal))
+                       (public-definition-list build-target table)))))
+
+(defun search-path (build-target table produced)
+  "Return the files of the build targets BUILD-TARGET depends on, transitively,
+in dependency order: the outputs those build targets produce, which is a class
+path for one language and a load path for another. Nothing is named here by a
+language's convention, because the files were named when they were resolved."
+  (let ((files '())
+        (visited (make-hash-table :test #'equal)))
+    (labels ((walk (target)
+               (dolist (dependency (build-target-dependencies target))
+                 (unless (gethash dependency visited)
+                   (setf (gethash dependency visited) t)
+                   (dolist (file (gethash dependency produced))
+                     (unless (member file files :test #'string=)
+                       (setf files (append files (list file)))))
+                   (walk (dependency-target target dependency table))))))
+      (walk build-target))
+    files))
+
+(defun join-search-path (platform files)
+  "Join FILES into the one word that names a search path on PLATFORM, or nil
+where there is nothing to name."
+  (when files
+    (with-output-to-string (stream)
+      (loop for file in files
+            for first = t then nil
+            do (unless first
+                 (write-string (path-separator platform) stream))
+               (write-string file stream)))))
+
+(defun translated-edges (build-target language platform toolchain source-prefix
+                         table produced)
   "Return the edges that translate the sources of BUILD-TARGET and collect the
 results into one artifact."
   (let ((objects (loop for source in (build-target-sources build-target)
                        collect (object-path source language platform))))
     (append
-     (compiled-file-edges build-target language platform toolchain source-prefix)
+     (compiled-file-edges build-target language platform toolchain source-prefix
+                          table produced)
      (list (final-edge build-target objects language platform toolchain table)))))
 
-(defun compiled-file-edges (build-target language platform toolchain source-prefix)
+(defun compiled-file-edges (build-target language platform toolchain source-prefix
+                            table produced)
   "Return one edge per source of BUILD-TARGET, each producing one file."
-  (loop for source in (build-target-sources build-target)
-        for output = (object-path source language platform)
-        collect (compile-edge build-target source output language toolchain
-                              source-prefix)))
+  (let ((search-path (when (eq (dependency-form language) :search-path)
+                       (search-path build-target table produced))))
+    (loop for source in (build-target-sources build-target)
+          for output = (object-path source language platform)
+          collect (compile-edge build-target source output language toolchain
+                                source-prefix table search-path))))
 
-(defun packaging-edges (build-target language platform toolchain source-prefix)
+(defun packaging-edges (build-target language platform toolchain source-prefix
+                        table produced)
   "Return the edge that translates every source of BUILD-TARGET in one pass and
 packages the result. The class root the translation passes through is named
 here, and is no artifact of its own."
@@ -251,17 +367,22 @@ here, and is no artifact of its own."
                           (build-target-sources build-target)))
          (artifact (artifact-file-name language platform name
                                       (build-target-kind build-target)))
+         (search-path (search-path build-target table produced))
          (step (make-packaging-step
                 :sources sources
                 :class-root (concatenate 'string "classes/" name)
                 :output artifact
-                :entry-point (build-target-entry-point build-target))))
+                :entry-point (build-target-entry-point build-target)
+                :requests (build-target-requests build-target)
+                :search-path search-path
+                :class-path (join-search-path platform search-path))))
     (list (make-edge :rule :package
                      :outputs (list artifact)
-                     :inputs sources
+                     :inputs (append sources (packaging-step-search-path step))
                      :commands (render-packaging-step toolchain step)))))
 
-(defun image-edges (build-target language platform toolchain source-prefix)
+(defun image-edges (build-target language platform toolchain source-prefix
+                    table produced)
   "Return the edge that translates every source of BUILD-TARGET, loads it, and
 writes one executable image. The translation of each source is written down as
 an output of the same edge, because the step writes it and must have a directory
@@ -275,14 +396,17 @@ to write it in."
                                 declared))
          (artifact (artifact-file-name language platform name
                                       (build-target-kind build-target)))
+         (search-path (search-path build-target table produced))
          (step (make-image-step
                 :sources sources
                 :intermediates intermediates
                 :output artifact
-                :entry-point (build-target-entry-point build-target))))
+                :entry-point (build-target-entry-point build-target)
+                :requests (build-target-requests build-target)
+                :search-path search-path)))
     (list (make-edge :rule :image
                      :outputs (append (list artifact) intermediates)
-                     :inputs sources
+                     :inputs (append sources search-path)
                      :commands (render-image-step toolchain step)))))
 
 (defun staged-edges (build-target language platform source-prefix)
@@ -307,9 +431,7 @@ directory."
 
 (defun final-edge (build-target objects language platform toolchain table)
   "Return the edge that collects or links BUILD-TARGET from its OBJECTS."
-  (let ((artifact (artifact-file-name language platform
-                                      (build-target-name build-target)
-                                      (build-target-kind build-target))))
+  (let ((artifact (final-artifact-name build-target language platform)))
     (case (build-target-kind build-target)
       (:static-library
        (archive-edge objects artifact toolchain))
@@ -334,16 +456,26 @@ directory."
               (build-target-name build-target)
               (build-target-kind build-target))))))
 
+(defun final-artifact-name (build-target language platform)
+  "Return the name of the artifact BUILD-TARGET produces, which carries the
+version of a shared library where the platform has a way to show one."
+  (let ((name (build-target-name build-target))
+        (kind (build-target-kind build-target))
+        (version (build-target-version build-target)))
+    (if (and version (eq kind :shared-library))
+        (versioned-shared-library-file-name platform name version)
+        (artifact-file-name language platform name kind))))
+
 (defun link-libraries (build-target platform table)
   "Return the libraries BUILD-TARGET links against, directly and transitively,
 in link order: a dependent's library before the libraries it depends on."
   (let ((libraries '())
         (visited (make-hash-table :test #'equal)))
-    (labels ((walk (build-target)
-               (dolist (dependency (build-target-dependencies build-target))
+    (labels ((walk (target)
+               (dolist (dependency (build-target-dependencies target))
                  (unless (gethash dependency visited)
                    (setf (gethash dependency visited) t)
-                   (let ((dependency-target (dependency-target build-target
+                   (let ((dependency-target (dependency-target target
                                                                 dependency
                                                                 table)))
                      (push (link-file-name dependency-target platform) libraries)
@@ -352,14 +484,16 @@ in link order: a dependent's library before the libraries it depends on."
     (nreverse libraries)))
 
 (defun link-file-name (build-target platform)
-  "Return the file of BUILD-TARGET that a consumer links against."
+  "Return the file of BUILD-TARGET that a consumer links against, which is the
+import library where the platform keeps one apart from the shared library."
   (let ((name (build-target-name build-target)))
     (case (build-target-kind build-target)
       (:static-library (static-library-file-name platform name))
       (:shared-library (import-library-file-name platform name))
       (t (error "Build target ~A does not produce a library." name)))))
 
-(defun compile-edge (build-target source object language toolchain source-prefix)
+(defun compile-edge (build-target source object language toolchain source-prefix
+                     table search-path)
   "Return the edge that translates SOURCE into OBJECT."
   (let* ((relative-source (prefix-path source source-prefix))
          (depfile (dependency-file-path language source))
@@ -370,12 +504,14 @@ in link order: a dependent's library before the libraries it depends on."
                 :include-directories
                 (mapcar (lambda (directory)
                           (prefix-path directory source-prefix))
-                        (build-target-include-directories build-target))
-                :definitions (build-target-definitions build-target)
-                :depfile depfile)))
+                        (effective-directories build-target table))
+                :definitions (effective-definitions build-target table)
+                :depfile depfile
+                :requests (build-target-requests build-target)
+                :search-path search-path)))
     (make-edge :rule :compile
                :outputs (list object)
-               :inputs (list relative-source)
+               :inputs (append (list relative-source) search-path)
                :commands (render-compile-step toolchain step)
                :depfile depfile)))
 

@@ -86,8 +86,10 @@
 
 (defmethod render-compile-step ((toolchain gnu-toolchain) (step compile-step))
   (list
-   (append (list (compile-driver toolchain (compile-step-language step))
-                 "-c"
+   (append (list (compile-driver toolchain (compile-step-language step)))
+           (request-words toolchain (compile-step-language step)
+                          (compile-step-requests step))
+           (list "-c"
                  (compile-step-source step))
            (include-directory-words (compile-step-include-directories step))
            (definition-words (compile-step-definitions step))
@@ -114,6 +116,64 @@
   (mapcar (lambda (directory)
             (concatenate 'string "-I" directory))
           directories))
+
+(defun request-words (toolchain language requests)
+  "Return the words this family spells for the neutral REQUESTS of one step in
+LANGUAGE. A request, or a value of one, that the family does not read is an
+error naming what was asked for."
+  (loop for (request . value) in requests
+        append (request-words-of toolchain language request value)))
+
+(defun request-words-of (toolchain language request value)
+  (case request
+    (:optimisation (optimisation-words toolchain value))
+    (:warnings (warning-words toolchain value))
+    (:standard (standard-words toolchain language value))
+    (t (error "The toolchain ~S reads no request ~S."
+              (toolchain-designation toolchain) request))))
+
+(defun optimisation-words (toolchain value)
+  (case value
+    (:none (list "-O0"))
+    (:release (list "-O2"))
+    (:size (list "-Os"))
+    (t (error "The optimisation ~S is not one the toolchain ~S reads; write :none, :release, or :size."
+              value (toolchain-designation toolchain)))))
+
+(defun warning-words (toolchain value)
+  (case value
+    (:none (list "-w"))
+    (:normal (list "-Wall"))
+    (:strict (list "-Wall" "-Wextra"))
+    (:errors (list "-Wall" "-Wextra" "-Werror"))
+    (t (error "The warning policy ~S is not one the toolchain ~S reads; write :none, :normal, :strict, or :errors."
+              value (toolchain-designation toolchain)))))
+
+(defun standard-words (toolchain language value)
+  "Spell the standard VALUE for LANGUAGE. A standard of the other language is
+refused here rather than passed on to a compiler that would also refuse it."
+  (let ((spelling (car (rassoc value (standards-of language)))))
+    (unless spelling
+      (error "The standard ~S is not a standard of the language ~S; the toolchain ~S reads ~{~S~^, ~}."
+             value language (toolchain-designation toolchain)
+             (mapcar #'cdr (standards-of language))))
+    (list (format nil "-std=~A" spelling))))
+
+(defun standards-of (language)
+  "Return the standards LANGUAGE has, as an association list of the spelling the
+compiler takes and the designation a project writes."
+  (case language
+    (:c '(("c89" . :c89)
+          ("c99" . :c99)
+          ("c11" . :c11)
+          ("c17" . :c17)
+          ("c23" . :c23)))
+    (:cxx '(("c++98" . :cxx98)
+            ("c++11" . :cxx11)
+            ("c++14" . :cxx14)
+            ("c++17" . :cxx17)
+            ("c++20" . :cxx20)
+            ("c++23" . :cxx23)))))
 
 (defun definition-words (definitions)
   (mapcar (lambda (definition)

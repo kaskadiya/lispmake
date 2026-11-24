@@ -12,22 +12,28 @@
 depends on nothing.")
   (:export
    #:project #:make-project #:project-p
-   #:project-name #:project-version #:project-toolchains #:project-build-targets
+   #:project-name #:project-version #:project-platform #:project-toolchains
+   #:project-build-targets
    #:build-target #:make-build-target
    #:build-target-name #:build-target-kind #:build-target-language
    #:build-target-sources #:build-target-include-directories
-   #:build-target-definitions #:build-target-dependencies
-   #:build-target-entry-point
+   #:build-target-public-include-directories
+   #:build-target-definitions #:build-target-public-definitions
+   #:build-target-dependencies #:build-target-entry-point
+   #:build-target-requests #:build-target-version
    #:compile-step #:make-compile-step
    #:compile-step-source #:compile-step-output #:compile-step-language
    #:compile-step-include-directories #:compile-step-definitions
-   #:compile-step-depfile
+   #:compile-step-depfile #:compile-step-requests #:compile-step-search-path
    #:packaging-step #:make-packaging-step
    #:packaging-step-sources #:packaging-step-class-root
    #:packaging-step-output #:packaging-step-entry-point
+   #:packaging-step-requests #:packaging-step-search-path
+   #:packaging-step-class-path
    #:image-step #:make-image-step
    #:image-step-sources #:image-step-intermediates
    #:image-step-output #:image-step-entry-point
+   #:image-step-requests #:image-step-search-path
    #:archive-step #:make-archive-step
    #:archive-step-objects #:archive-step-output
    #:link-step #:make-link-step
@@ -51,9 +57,10 @@ one command from the next. This package knows nothing of compilers or of build
 executors.")
   (:export #:platform #:platform-designation #:object-suffix
            #:executable-file-name #:static-library-file-name
-           #:shared-library-file-name #:import-library-file-name
-           #:quote-command-word #:command-separator #:chain-command
-           #:copy-command-words #:host-platform))
+           #:shared-library-file-name #:versioned-shared-library-file-name
+           #:import-library-file-name           #:quote-command-word #:path-separator
+           #:command-separator #:chain-command
+           #:copy-command-words #:host-platform #:make-platform))
 
 (defpackage #:lispmake.platform.windows
   (:use #:common-lisp #:lispmake.platform)
@@ -105,7 +112,8 @@ compilers or of build executors.")
            #:dependency-strategy #:production-form #:translation-suffix
            #:artifact-file-name #:entry-point-policy
            #:accepts-include-directories-p #:accepts-definitions-p
-           #:linkable-p #:make-language))
+           #:accepts-request-p #:dependency-form
+           #:make-language))
 
 (defpackage #:lispmake.language.c
   (:use #:common-lisp #:lispmake.language #:lispmake.platform)

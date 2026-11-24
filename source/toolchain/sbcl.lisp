@@ -58,17 +58,22 @@
                  (subseq text 0 end))))
 
 (defmethod render-compile-step ((toolchain sbcl-toolchain) (step compile-step))
+  "Load what the source depends on before compiling it, since a source that uses
+another package must be able to read it."
   (list
    (append (invocation-words toolchain)
+           (loading-forms (compile-step-search-path step))
            (list "--eval"
                  (compilation-form (compile-step-source step)
                                    (compile-step-output step))))))
 
 (defmethod render-image-step ((toolchain sbcl-toolchain) (step image-step))
-  "Compile each source and load it at once, in the order the sources are given,
-then write the image the loaded forms now inhabit."
+  "Load what the program depends on, then compile each of its own sources and
+load it at once, in the order the sources are given, and write the image the
+loaded forms now inhabit."
   (list
    (append (invocation-words toolchain)
+           (loading-forms (image-step-search-path step))
            (loop for source in (image-step-sources step)
                  for intermediate in (image-step-intermediates step)
                  append (list "--eval" (compilation-form source intermediate)
@@ -76,6 +81,10 @@ then write the image the loaded forms now inhabit."
            (list "--eval"
                  (image-form (image-step-output step)
                              (image-step-entry-point step))))))
+
+(defun loading-forms (files)
+  (loop for file in files
+        append (list "--eval" (loading-form file))))
 
 (defun invocation-words (toolchain)
   "The words that start a Lisp that reads no user's initialisation file, asks no

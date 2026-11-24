@@ -27,6 +27,12 @@
   (:documentation
    "The file name PLATFORM gives to the shared library called NAME."))
 
+(defgeneric versioned-shared-library-file-name (platform name version)
+  (:documentation
+   "The file name PLATFORM gives to the shared library called NAME at VERSION.
+A consumer still links the unversioned name, so this is how a system shows a
+version without changing what anything links against."))
+
 (defgeneric import-library-file-name (platform name)
   (:documentation
    "The file name PLATFORM gives to the library an executable links against in
@@ -42,6 +48,11 @@ A word that requires no quoting is returned unchanged."))
    "Return the command words that copy SOURCE to DESTINATION. The paths arrive in
 the form the emitters write, which is the forward solidus throughout; a system
 whose own command reads another form converts them here."))
+
+(defgeneric path-separator (platform)
+  (:documentation
+   "The character that separates the entries of a search path on PLATFORM, where
+a compiler is given several directories or archives as one word."))
 
 (defgeneric command-separator (platform)
   (:documentation
@@ -76,7 +87,15 @@ such an interpreter, and how it is spelled, is this layer's.")
           do (unless first (write-char #\Space stream))
              (write-string (quote-command-word platform word) stream))))
 
+(defgeneric make-platform (designation)
+  (:documentation
+   "Return the platform module DESIGNATION names, which is the platform the
+artifacts are built for. A designation no module names is an error rather than a
+silent fallback to the host.")
+  (:method (designation)
+    (error "No platform module names ~S." designation)))
+
 (defun host-platform ()
   "Return the platform the running image belongs to."
-  #+win32 (make-instance 'lispmake.platform.windows:windows-platform)
+  #+win32 (make-platform :windows)
   #-win32 (error "lispmake has no platform module for this host."))

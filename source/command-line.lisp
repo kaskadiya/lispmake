@@ -20,7 +20,7 @@ program itself, so the interface receives what follows it."
       (parse-arguments arguments)
     (let* ((root (project-root project-directory))
            (project (describe-project root))
-           (platform (host-platform))
+           (platform (destination-platform (project-platform project)))
            (environment (make-environment
                          :project-root root
                          :build-directory build-directory
@@ -33,6 +33,13 @@ program itself, so the interface receives what follows it."
             0)
           (emit-build-file graph environment
                            (generator-for generator-designation platform))))))
+
+(defun destination-platform (designation)
+  "Return the platform the artifacts are built for: the one the project names,
+or the one the running image belongs to where the project names none."
+  (if designation
+      (make-platform designation)
+      (host-platform)))
 
 (defun emit-build-file (graph environment generator)
   "Write the build file of GRAPH with GENERATOR, and return an exit code."

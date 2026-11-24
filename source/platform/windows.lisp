@@ -9,6 +9,9 @@
 (defmethod platform-designation ((platform windows-platform))
   :windows)
 
+(defmethod make-platform ((designation (eql :windows)))
+  (make-instance 'windows-platform))
+
 (defmethod object-suffix ((platform windows-platform))
   ".o")
 
@@ -20,6 +23,14 @@
 
 (defmethod shared-library-file-name ((platform windows-platform) name)
   (concatenate 'string "lib" name ".dll"))
+
+(defmethod versioned-shared-library-file-name ((platform windows-platform) name version)
+  "Windows records no soname, so a version is shown in the file name alone, and
+the import library keeps its unversioned name."
+  (concatenate 'string "lib" name "-" version ".dll"))
+
+(defmethod path-separator ((platform windows-platform))
+  ";")
 
 (defmethod import-library-file-name ((platform windows-platform) name)
   "A shared library on Windows is linked against a separate import library, and

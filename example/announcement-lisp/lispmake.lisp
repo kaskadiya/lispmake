@@ -5,12 +5,13 @@
 ;;; those fasls loaded and dumped as an executable image, so the language is told
 ;;; the function the image starts at.
 ;;;
-;;; A program's sources are compiled and loaded in the order they are listed,
-;;; because a source that defines a package must be read before a later source
-;;; can be read in that package.
+;;; The program depends on the library, which reaches it as a load path: the
+;;; fasls are loaded before the program's own sources are compiled, so a source
+;;; may use the package the library defines.
 
 (declare-project "announcement-lisp"
-  :version "0.1.0"
+  :version "0.2.0"
+  :platform :windows
   :toolchains (list :sbcl)
   :build-targets
   (list
@@ -21,4 +22,5 @@
      :language :lisp
      :sources (list "source/package.lisp"
                     "source/main.lisp")
-     :entry-point "announcement:main")))
+     :entry-point "announcement:main"
+     :dependencies (list "rendering"))))

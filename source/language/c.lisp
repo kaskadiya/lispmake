@@ -35,8 +35,11 @@
     (:static-library (static-library-file-name platform name))
     (:shared-library (shared-library-file-name platform name))))
 
-(defmethod linkable-p ((language c-language))
-  t)
+(defmethod dependency-form ((language c-language))
+  :link)
+
+(defmethod accepts-request-p ((language c-language) request)
+  (member request '(:optimisation :warnings :standard)))
 
 (defmethod accepts-include-directories-p ((language c-language))
   t)

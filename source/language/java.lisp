@@ -38,3 +38,12 @@ system, so the suffix is the same everywhere."
 
 (defmethod entry-point-policy ((language java-language))
   :required-of-programs)
+
+(defmethod dependency-form ((language java-language))
+  "A Java dependency is a class path: the compiler is told where the jars are,
+and nothing is joined."
+  :search-path)
+
+(defmethod accepts-request-p ((language java-language) request)
+  "The kit optimises without being asked, so there is no request for it."
+  (member request '(:warnings :standard)))

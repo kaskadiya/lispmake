@@ -9,42 +9,61 @@
 (defstruct project
   "A project as its build description declared it. TOOLCHAINS are the
 designations of the compiler families the project permits, one family each; a
-language present in the project is served by exactly one of them."
+language present in the project is served by exactly one of them. PLATFORM is
+the destination platform the project names, or nil where the artifacts are built
+for the system lispmake itself runs on."
   name
   version
+  platform
   toolchains
   build-targets)
 
 (defstruct build-target
   "One declared unit of production. DEPENDENCIES are the names of the build
-targets this one links against, resolved by name so that declaration order does
-not matter. ENTRY-POINT is the name a language that needs one starts a program
-at, and nil everywhere else."
+targets this one depends on, resolved by name so that declaration order carries
+no meaning. ENTRY-POINT is the name a language that needs one starts a program
+at. PUBLIC-INCLUDE-DIRECTORIES and PUBLIC-DEFINITIONS are the requirements the
+build target imposes on whatever depends on it, and they travel no further than
+a library reaches. REQUESTS are the neutral compiler requests, an association
+list of request to value. VERSION is the version of a shared library, or nil."
   name
   kind
   language
   sources
   include-directories
+  public-include-directories
   definitions
+  public-definitions
   dependencies
-  entry-point)
+  entry-point
+  requests
+  version)
 
 (defstruct compile-step
-  "One source to be translated into one object, in one language."
+  "One source to be translated into one object, in one language. SEARCH-PATH
+names the files of the build targets this one depends on, where the language
+consumes a dependency as a path rather than as something to link."
   source
   output
   language
   include-directories
   definitions
-  depfile)
+  depfile
+  requests
+  search-path)
 
 (defstruct packaging-step
   "Every source of one build target, to be translated in one pass, passed
-through a class root that is not itself an artifact, and packaged as one."
+through a class root that is not itself an artifact, and packaged as one. The
+class path is the search path already joined into the one word the compiler
+takes, because the separator is the platform's to state."
   sources
   class-root
   output
-  entry-point)
+  entry-point
+  requests
+  search-path
+  class-path)
 
 (defstruct image-step
   "Every source of one build target, to be translated, then loaded, then
@@ -53,7 +72,9 @@ translated to, in the order the sources are given."
   sources
   intermediates
   output
-  entry-point)
+  entry-point
+  requests
+  search-path)
 
 (defstruct archive-step
   "Objects to be collected into one static library."

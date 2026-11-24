@@ -49,8 +49,10 @@ said. Neither can be run, and there is no kit to interrogate."
 
 (defmethod render-packaging-step ((toolchain jdk-toolchain) (step packaging-step))
   (list
-   (append (list (jdk-compiler toolchain)
-                 "-d"
+   (append (list (jdk-compiler toolchain))
+           (class-path-words step)
+           (request-words toolchain (packaging-step-requests step))
+           (list "-d"
                  (packaging-step-class-root step))
            (packaging-step-sources step))
    (append (list (jdk-archiver toolchain)
@@ -59,6 +61,46 @@ said. Neither can be run, and there is no kit to interrogate."
                  (packaging-step-output step))
            (main-class-words step)
            (list "-C" (packaging-step-class-root step) "."))))
+
+(defun class-path-words (step)
+  "Name the jars this build target depends on, already joined by the platform."
+  (let ((class-path (packaging-step-class-path step)))
+    (when class-path
+      (list "--class-path" class-path))))
+
+(defun request-words (toolchain requests)
+  (loop for (request . value) in requests
+        append (request-words-of toolchain request value)))
+
+(defun request-words-of (toolchain request value)
+  (case request
+    (:warnings (warning-words toolchain value))
+    (:standard (release-words toolchain value))
+    (t (error "The toolchain ~S reads no request ~S."
+              (toolchain-designation toolchain) request))))
+
+(defun warning-words (toolchain value)
+  (case value
+    (:none nil)
+    (:normal (list "-Xlint:all"))
+    (:strict (list "-Xlint:all" "-Xlint:-serial"))
+    (:errors (list "-Xlint:all" "-Werror"))
+    (t (error "The warning policy ~S is not one the toolchain ~S reads; write :none, :normal, :strict, or :errors."
+              value (toolchain-designation toolchain)))))
+
+(defun release-words (toolchain value)
+  "Ask the compiler for the release VALUE. The kit optimises and packages with
+the release it was asked for, so a standard is a release rather than a dialect."
+  (let ((number (case value
+                  (:java8 "8")
+                  (:java11 "11")
+                  (:java17 "17")
+                  (:java21 "21")
+                  (:java25 "25"))))
+    (unless number
+      (error "The standard ~S is not one the toolchain ~S reads; write :java8, :java11, :java17, :java21, or :java25."
+             value (toolchain-designation toolchain)))
+    (list "--release" number)))
 
 (defun main-class-words (step)
   "Name the class the packaged program starts at, where the build target is a

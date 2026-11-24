@@ -45,3 +45,8 @@ the system it runs on."
 
 (defmethod entry-point-policy ((language lisp-language))
   :required-of-programs)
+
+(defmethod dependency-form ((language lisp-language))
+  "A Lisp dependency is a load path: the fasls of what a build target depends on
+are loaded before its own sources are read."
+  :search-path)

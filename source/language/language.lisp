@@ -100,11 +100,24 @@ without a preprocessor refuses the key rather than accepting it in silence.")
   (:method ((language language))
     nil))
 
-(defgeneric linkable-p (language)
+(defgeneric dependency-form (language)
   (:documentation
-   "Whether an artifact of LANGUAGE can be collected by a linker, and so be a
-dependency of another build target.")
+   "How LANGUAGE consumes a dependency. :link when an artifact of the dependency
+is named on the command line that collects it; :search-path when the dependency's
+artifacts form a path that the compiler or the loader is given; :none when the
+language takes no dependency at all. A dependency is refused, not ignored, where
+the answer is :none.")
   (:method ((language language))
+    :none))
+
+(defgeneric accepts-request-p (language request)
+  (:documentation
+   "Whether LANGUAGE reads the neutral compiler request REQUEST: one of
+:optimisation, :warnings, or :standard. A language that reads none refuses the
+request rather than accepting it in silence, and the value of a request it does
+read is the toolchain's to validate and to spell.")
+  (:method ((language language) request)
+    (declare (ignore request))
     nil))
 
 (defgeneric make-language (designation)
