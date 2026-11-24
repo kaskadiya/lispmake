@@ -57,21 +57,28 @@ project; anything before it may compute what the description needs.
 
 | Form                   | Keys                                             |
 |------------------------+--------------------------------------------------|
-| declare-project        | :name, :version, :toolchains, :build-targets     |
+| declare-project        | :name, :version, :platform, :toolchains,         |
+|                        | :build-targets                                   |
 | declare-executable     | :language, :sources, :include-directories,       |
-|                        | :definitions, :dependencies, :entry-point        |
-| declare-static-library | the same keys, without :entry-point              |
-| declare-shared-library | the same keys, without :entry-point              |
+|                        | :definitions, :dependencies, :entry-point,       |
+|                        | and the three requests                           |
+| declare-static-library | the same, without :entry-point, and with         |
+|                        | :public-include-directories, :public-definitions |
+| declare-shared-library | the same as a static library, and with :version  |
 | declare-staged-target  | :language, :sources                              |
 | definition             | a name, and an optional value                    |
 
 The toolchains are the compiler families the project permits, written as a list:
-:gcc, :clang, or :jdk. A language present in the project is served by exactly
-one declared family, and a project whose languages all stage their sources
-declares none. Two families serving one language is an error naming both, rather
-than a precedence rule the project cannot see.
+:gcc, :clang, :jdk, or :sbcl. A language present in the project is served by
+exactly one declared family, and a project whose languages all stage their
+sources declares none. Two families serving one language is an error naming both,
+rather than a precedence rule the project cannot see.
 
 The language is :c, :cxx, :perl, :java, or :lisp.
+
+The :platform key names the destination the artifacts are built for. Left out, it
+is the system lispmake runs on; named, it must be one the platform layer has a
+module for, and anything else is an error rather than a quiet fallback.
 
 The :entry-point key names where a program starts, for a language that requires
 one: the class a Java program begins in, or the function a Lisp program begins
@@ -86,17 +93,37 @@ exactly the objects that include it, and nothing else.
 The :definitions key holds compiler definitions, each built by =definition=. A
 definition with a value produces -DNAME=VALUE; without one, -DNAME.
 
+The :public-include-directories and :public-definitions keys are what a library
+requires of whatever depends on it, and they travel through dependencies as far
+as the dependency reaches: a program that depends on a library which depends on
+another is given both libraries' requirements without naming either. A library's
+own keys stay its own.
+
+The :optimisation, :warnings, and :standard keys are neutral requests, not flags.
+:optimisation takes :none, :release, or :size; :warnings takes :none, :normal,
+:strict, or :errors; :standard takes a standard of the language being built, such
+as :c17, :cxx20, or :java17. The toolchain renders them into its own words, a
+request it does not read is an error naming the request, and a value it does not
+read is an error naming the values it does.
+
+The :version key belongs to a shared library. It is shown in the artifact's name
+where the platform has a way to show one, as libfarewell-1.dll on Windows, and a
+consumer still links the unversioned import library.
+
 The :dependencies key holds the names of library build targets that this one
-links against. Declaration order carries no meaning: a build target may be
-declared before the libraries it depends on. A dependency may name only a
-library, never a program, and a cycle is reported rather than resolved.
+depends on. Declaration order carries no meaning: a build target may be declared
+before the libraries it depends on. A dependency may name only a library, never a
+program; the two sides must consume a dependency the same way, so a C program
+cannot depend on a Lisp library; and a cycle is reported rather than resolved.
 
 ** The kinds of build target
 
 An executable produces a program. A static library collects its objects into an
 archive. A shared library links its objects into a library, and on Windows into
 the import library that consumers link against as well, both from one edge, so a
-consumer can never link against a library the build did not produce.
+consumer can never link against a library the build did not produce. A shared
+library that declares a version carries it in the artifact's name, and consumers
+are unaffected because they link the import library, which keeps its own name.
 
 A staged build target produces nothing but its own sources, copied beneath the
 build directory at the paths they carry. That is what a language without a
@@ -107,15 +134,24 @@ because the compiler writes classes at the paths their packages declare, and one
 source may yield classes it does not name, so an object per source is not
 something Java has. An executable is a jar carrying the class it starts at; a
 static library is a jar; the shared library kind is refused, because the Java
-platform distinguishes no such pair.
+platform distinguishes no such pair. A Java dependency is a class path, so a
+program that depends on a library is compiled against its jar and is run with
+that jar named beside it:
+
+#+begin_example
+  java -cp "build\announce.jar;build\greeting.jar" announcement.Main
+#+end_example
 
 A Lisp build target is a fasl for each source. A static library is those fasls
 and nothing more, because nothing collects them; an executable is those fasls
 loaded into an image, which is then written out as the artifact, so the program
-needs no interpreter to start. The sources of a program are compiled and loaded
-in the order they are listed, since a source that defines a package must be read
-before a later one can be read in it. The language takes no include directories
-and no definitions, and refuses both rather than accepting them in silence.
+needs no interpreter to start. A Lisp dependency is a load path: the fasls of
+what a build target depends on are loaded before its own sources are compiled, so
+a source may use the package a library defines. The sources of a program are
+compiled and loaded in the order they are listed, since a source that defines a
+package must be read before a later one can be read in it. The language takes no
+include directories, no definitions, and no compiler requests, and refuses all
+three rather than accepting them in silence.
 
 * Running lispmake
 
@@ -145,12 +181,14 @@ pointing the interpreter at the staged tree:
   perl -I example\announcement-perl\build\lib example\announcement-perl\build\bin\announce.pl
 #+end_example
 
-A Java project produces jars, and the Java launcher runs one:
+A Java project produces jars, and the Java launcher runs them. A program that
+depends on a library names both jars, because a jar knows nothing of its
+neighbours:
 
 #+begin_example
   bin\lispmake.cmd example\announcement-java
   ninja -C example\announcement-java\build
-  java -jar example\announcement-java\build\announce.jar
+  java -cp "example\announcement-java\build\announce.jar;example\announcement-java\build\greeting.jar" announcement.Main
 #+end_example
 
 That project asks the platform to chain two commands into one step, the compiler
@@ -271,22 +309,21 @@ lispmake names what is wrong, and exits with status 1:
 
 * Current limits
 
-Windows is the only platform with a module so far; the destination platforms the
-specification names are served as their modules are written. All five languages
-the specification names have modules: C and C++ translate a source at a time and
-link the results, Perl stages its sources rather than compiling them, Java
-translates a whole build target and packages it, and Lisp compiles a fasl for a
-library and dumps an image for a program. Ninja and GNU Make are both served.
+Windows is the only platform with a module so far, so a project may name it and
+no other. All five languages the specification names have modules: C and C++
+translate a source at a time and link the results, Perl stages its sources rather
+than compiling them, Java translates a whole build target and packages it, and
+Lisp compiles a fasl for a library and dumps an image for a program. Ninja and
+GNU Make are both served.
 
-A library states no usage requirements yet, so a program that includes a
-library's header lists that include directory itself. Java and Lisp take no
-dependency either: the class path a Java consumer would need and the load path a
-Lisp one would need are usage requirements of the same kind, and wait for that
-ruling. Shared libraries are not versioned. Optimisation, warning policy, and
-language standards are not yet expressible. A path containing a space cannot be
-given to Make, which separates prerequisites on spaces and offers no quoting for
-them. Nothing is installed outside the build directory: a Perl project points
-PERL5LIB at the staged tree.
+A destination other than the host is refused, because a cross toolchain is not
+yet expressible. A version shows in a file name but no soname is passed, so the
+versioning is not yet that of a POSIX system. Perl, Java, and Lisp take no
+compiler requests. MSVC is deferred by ruling, so a Windows project uses gcc or
+clang from MinGW. A path containing a space cannot be given to Make, which
+separates prerequisites on spaces and offers no quoting for them. Nothing is
+installed outside the build directory: a Perl project points PERL5LIB at the
+staged tree, and a Java program names its class path.
 
 * License
 

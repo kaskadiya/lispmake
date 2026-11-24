@@ -8,7 +8,7 @@ README.org. The governing specification is agents.org.
 
 * Status
 
-Seven milestones are complete and verified. The first emitted one C executable.
+Eight milestones are complete and verified. The first emitted one C executable.
 The second added compiler-written dependency files, a C++ language module, and a
 driver chosen by language. The third added static and shared libraries and
 dependencies between build targets. The fourth added the GNU Make backend. The
@@ -17,13 +17,18 @@ what made the language layer language-shaped rather than compiler-shaped. The
 sixth added Java, whose production step translates a whole build target at once,
 which is what made the unit of production a statement the layer has to make. The
 seventh added Lisp, whose product is a fasl for a library and a saved executable
-image for a program, which is what made one language state two forms.
+image for a program, which is what made one language state two forms. The eighth
+closed the gaps the earlier milestones had recorded: a library's usage
+requirements, neutral compiler requests, versioned shared libraries, and
+dependencies in the languages whose dependencies are search paths.
 
 The specification names five supported languages, C, C++, Perl, Java, and Lisp,
-and five destination platforms. All five languages are implemented; of the
-platforms, only Windows is. The design this document records stands unchanged
-apart from one boundary amendment, stated under Module boundaries. The omissions
-each milestone left are stated under Progress.
+and five destination platforms. All five languages are implemented, and every
+feature this document describes is implemented and verified on Windows, which is
+the only platform with a module. The platform milestone is suspended by the
+operator's ruling until the features were ready. The design this document
+records stands unchanged apart from one boundary amendment, stated under Module
+boundaries. The omissions each milestone left are stated under Progress.
 * Architectural position
 
 lispmake is a metabuild system. A project describes itself in lispmake.lisp, in
@@ -153,7 +158,9 @@ Generic functions, dispatched on the platform class:
 | executable-file-name     | the file name of a program called NAME            |
 | static-library-file-name | the file name of a static library called NAME     |
 | shared-library-file-name | the file name of a shared library called NAME     |
+| versioned-shared-library-file-name | that name at one version, where the system shows one |
 | import-library-file-name | the file a consumer links, for that library NAME  |
+| path-separator           | the character between the entries of a search path |
 | quote-command-word       | a word rendered safe for the system parser        |
 | command-separator        | the word that chains one command to the next      |
 | chain-command            | a sequence of commands as one command line        |
@@ -221,7 +228,9 @@ the layer is the extension point for every language added afterwards.
 | entry-point-policy    | whether the language takes an entry point          |
 | accepts-include-directories-p | whether it reads include directories        |
 | accepts-definitions-p | whether it reads compiler definitions              |
-| linkable-p            | whether a linker can collect its artifacts         |
+| accepts-request-p     | whether it reads a neutral compiler request        |
+| dependency-form       | how a dependency reaches it: :link, :search-path,  |
+|                       | or :none                                           |
 | dependency-strategy   | how dependencies between sources are discovered    |
 
 Production form is the statement this layer exists to make possible, and it is
@@ -413,7 +422,10 @@ direction of the arrows honest.
 5. Perl: a staged module tree and a staged program, with no compiler involved.
 6. Java: a whole build target translated in one pass and packaged as one jar.
 7. Lisp: a fasl tree for a library, and a saved image for a program.
-8. The remaining destination platforms, in the order they can be verified:
+8. The remaining features, verified on Windows: usage requirements, neutral
+   compiler requests, versioned shared libraries, and dependencies in every
+   language.
+9. The remaining destination platforms, in the order they can be verified:
    Void Linux and NetBSD under emulation, then AIX 4.3 and Solaris 2.6, whose
    media are not freely obtainable.
 
@@ -862,6 +874,62 @@ running there, or an implementation that does exist on them must be added, and
 no layer but the one that runs the tool may care which. The question is recorded
 under Open.
 
+The operator then suspended this work, by ruling 25, until every feature was
+ready and verified on Windows. The rig remains as it was left: QEMU installed, the
+NetBSD medium on hand, and the Void, AIX, and Solaris media not yet obtained.
+
+** Milestone 8: the remaining features
+
+Complete and verified on Microsoft Windows, with gcc 16.2.0, the Java
+Development Kit 26.0.2, and Steel Bank Common Lisp 2.6.10.
+
+What the milestone established:
+
+- A library states what its consumers require, separately from what it requires
+  itself, and resolution carries the public half through dependencies as far as
+  they reach. No consumer writes another build target's include directories, and
+  a definition a library publishes arrives at every consumer of it.
+- A project asks for effects rather than flags. The three requests are rendered
+  by the toolchain, which refuses a request or a value it does not read; the
+  language refuses a request it does not implement before the toolchain is asked.
+- A shared library may carry a version, which the platform shows in the name.
+  Consumers are untouched, because they link the import library, whose name is
+  theirs and not the version's.
+- A language states how it consumes a dependency, so the same resolution that
+  builds a link line builds a class path for Java and a load path for Lisp. The
+  files on that path are the outputs the dependency was resolved to produce, so
+  no layer above the graph names a jar or a fasl, and a new language states a
+  form rather than teaching resolution its conventions.
+- A project names its destination platform, and a designation with no module is
+  an error rather than a silent fallback to the host.
+
+Verification performed:
+
+| What                              | Result                                  |
+|-----------------------------------+-----------------------------------------|
+| Compilation of every file         | no warning, no note                     |
+| The C project, Ninja and Make     | builds, both programs run               |
+| The Java project, both executors  | builds, runs with a class path          |
+| The Lisp project, both executors  | builds, runs with a load path           |
+| The Perl project, both executors  | stages, and the program runs            |
+| A second invocation of each       | no work to do                           |
+| Requests in the emitted file      | -O2 -Wall -Wextra -std=c17              |
+| A public include directory        | reached a consumer that never wrote it  |
+| A public definition               | reached a consumer that never wrote it  |
+| A versioned shared library        | libfarewell-1.dll, import library kept  |
+| A Java dependency                 | --class-path greeting.jar               |
+| A Lisp dependency                 | its fasl loaded before the first source |
+| A declared destination            | :windows taken, :solaris refused        |
+| A request the language lacks      | refused, naming the request             |
+| A standard of the other language  | refused, naming the standards it reads  |
+| A dependency across two forms     | refused, naming both languages          |
+| An optimisation out of vocabulary | refused, naming the values it reads     |
+
+Still deferred: the destination platforms other than Windows; a cross toolchain,
+without which a destination other than the host cannot be served; sonames, which
+a POSIX module will state; requests for Perl and Lisp, and for Java beyond
+warnings and release; and installation, by ruling 24.
+
 * Decisions
 
 The operator has ruled on every question this draft raised. Each ruling is
@@ -902,6 +970,21 @@ question.
     language present is served by exactly one of them.
 19. Platforms, revised: Windows, Void Linux, AIX 4.3, Solaris 2.6, and NetBSD.
     macOS is withdrawn from the specification, and BSD is realised as NetBSD.
+20. Usage requirements: a library declares both what it needs itself and what
+    its consumers need, and the public half travels transitively through
+    dependencies.
+21. Compiler requests: a project asks for effects, not flags. The request
+    vocabulary is :optimisation, :warnings, and :standard, and the toolchain
+    either renders a request or refuses it by name.
+22. Dependencies in Java and Lisp: the language states what a dependency means
+    to it, so resolution produces a class path for one and a load path for the
+    other, exactly as it produces a link line for C.
+23. Versioning: a shared library may carry a version, shown in the artifact's
+    name as the platform shows one, and consumers link the unversioned name.
+24. Installation: ruling 13 stands. Nothing is installed outside the build
+    directory.
+25. Order, revised again: every feature is completed and verified on Windows
+    before the platform milestone resumes.
 
 Ruling 4 is narrow on purpose. ASDF loads lispmake; it does not shape it.
 Nothing in the three stages depends upon it, and a layer that came to depend on
@@ -923,13 +1006,12 @@ discovered by searching the path for known drivers. This draft proceeds on
 designation without search order, because a search order is a hidden default and
 the first rule of every layer forbids one. Correct this if it is wrong.
 
-A second question waits for a ruling. C and C++ express a dependency as a link,
-so a library's artifact can be named on a command line. Java and Lisp express
-one as a search path: a class path for one, a load path for the other. Either
-the language states what a dependency means to it, or the project writes the
-path for each of its build targets; the first keeps the description smaller and
-the second keeps the layer thinner. Until it is ruled, a Java or Lisp build
-target refuses a dependency rather than accepting one in silence.
+A second question waited for a ruling, and has it. A Java or Lisp dependency is a
+search path rather than a link, and ruling 22 puts the meaning in the language:
+the same resolution that builds a link line builds a class path for one and a
+load path for the other. What remains open is smaller: the manifest of a Java
+program that has dependencies, which would let it be run by its own jar rather
+than by naming a class path.
 
 A third waits for the platform milestone. If AIX 4.3 and Solaris 2.6 are
 destinations only, a platform module states their conventions and no build runs
