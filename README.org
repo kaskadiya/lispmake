@@ -87,6 +87,15 @@ exports every symbol of a shared library, while the Microsoft linker exports onl
 what a source declares, so a project built by both states its exports in the
 header, as __declspec(dllexport) guarded by =#if defined(_MSC_VER)=.
 
+Clang is named :clang and needs no second designation for the ABI it targets: the
+family asks its driver for a target triple, and the answer decides the names. The
+clang installed beside a Microsoft toolchain reports x86_64-pc-windows-msvc, so
+the project above builds with it unchanged, producing .obj and .lib artifacts and
+asking the linker for an import library with /implib:. A clang built for a GNU
+system answers with the GNU conventions from the same declaration. Unlike the
+Microsoft compiler, clang writes a dependency file in make syntax whatever it
+targets, so GNU Make serves it too, and a project may use either executor.
+
 The language is :c, :cxx, :perl, :java, or :lisp.
 
 The :platform key names the destination the artifacts are built for. Left out, it
@@ -264,7 +273,8 @@ its own options before lispmake sees the command line, so =--help= and
 
 The build file is written to build/build.ninja unless =--build-directory= says
 otherwise. It is regenerated from the description, so it is not a file to edit.
-Its header records the toolchain that produced it.
+Its header records the toolchain that produced it, and the target triple that
+decided what its artifacts are named.
 
 Nothing is left for the executor to decide: every command line appears in full,
 with the paths already resolved and quoted for the platform. That is why the
@@ -319,6 +329,12 @@ tradition names, and its shared library states the symbol it exports:
   build depart.exe: link obj/source/farewell_main.obj farewell.lib
 #+end_example
 
+example/announcement-clang is the sixth: the same description again, with
+:toolchains (list :clang). The declaration is identical to the Microsoft one,
+because the family interrogated a target triple that begins x86_64 and ends msvc.
+A clang built for a GNU system would read the same declaration and name its
+artifacts the GNU way.
+
 * Diagnostics
 
 lispmake names what is wrong, and exits with status 1:
@@ -339,6 +355,7 @@ lispmake names what is wrong, and exits with status 1:
 - a request the language does not implement
 - a request, or a value of one, the toolchain does not read
 - a standard the compiler family cannot express, naming the ones it can
+- a driver that reports no target triple, so the ABI of its artifacts is unknown
 - an executor that cannot read the compiler's dependency report
 - a destination platform that no module names
 - an absolute path where a relative path is required
@@ -362,10 +379,13 @@ later and C++14 and later, and refuses the older standards by name; it also adds
 /EHsc to C++, as Microsoft's own project system does, because ordinary
 standard-library code requires it. A build file written for that family names the
 directories of the installation it recorded, so it belongs to that machine, where
-a GNU build file names programs the path finds. A path containing a space cannot
-be given to Make, which separates prerequisites on spaces and offers no quoting
-for them. Nothing is installed outside the build directory: a Perl project points
-PERL5LIB at the staged tree.
+a GNU build file names programs the path finds. clang is exercised here as a
+compiler that targets the Microsoft ABI, which is what the clang installed beside
+Visual Studio does; a clang built for a GNU system is untested until a platform
+module can serve one. A path containing a space cannot be given to Make, which
+separates prerequisites on spaces and offers no quoting for them. Nothing is
+installed outside the build directory: a Perl project points PERL5LIB at the
+staged tree.
 
 * License
 

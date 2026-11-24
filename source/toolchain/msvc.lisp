@@ -47,30 +47,24 @@ it is told the prefix they carry, which the emitter states."
 
 (defmethod object-suffix ((toolchain msvc-toolchain) platform)
   (declare (ignore platform))
-  ".obj")
+  (microsoft-object-suffix))
 
 (defmethod static-library-file-name ((toolchain msvc-toolchain) platform name)
   (declare (ignore platform))
-  (concatenate 'string name ".lib"))
+  (microsoft-static-library-file-name name))
 
 (defmethod shared-library-file-name ((toolchain msvc-toolchain) platform name)
   (declare (ignore platform))
-  (concatenate 'string name ".dll"))
+  (microsoft-shared-library-file-name name))
 
 (defmethod versioned-shared-library-file-name ((toolchain msvc-toolchain) platform
                                                name version)
-  "This tradition records no soname either, and adds no prefix, so a version is
-shown in the file name alone."
   (declare (ignore platform))
-  (concatenate 'string name "-" version ".dll"))
+  (microsoft-versioned-shared-library-file-name name version))
 
 (defmethod import-library-file-name ((toolchain msvc-toolchain) platform name)
-  "The library an executable links against carries the artifact's name with the
-suffix of a static library, because the linker produces both. A project that was
-to declare a static library and a shared library of one name would collide here,
-and resolution refuses two edges that write one file rather than choosing."
   (declare (ignore platform))
-  (concatenate 'string name ".lib"))
+  (microsoft-import-library-file-name name))
 
 (defmethod compile-driver ((toolchain msvc-toolchain) language)
   (served-language toolchain language)

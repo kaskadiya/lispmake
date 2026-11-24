@@ -90,6 +90,34 @@ different means, and a language knows only that it has headers.")
     (declare (ignore language))
     :none))
 
+;;;; The Microsoft tradition, stated once because two families follow it: the
+;;;; Microsoft compiler itself, and a compiler of another family that targets the
+;;;; Microsoft ABI on the same system. Naming is the tradition's; the option words
+;;;; that realise it stay with each family, because their drivers spell it
+;;;; differently.
+
+(defun microsoft-object-suffix ()
+  ".obj")
+
+(defun microsoft-static-library-file-name (name)
+  (concatenate 'string name ".lib"))
+
+(defun microsoft-shared-library-file-name (name)
+  (concatenate 'string name ".dll"))
+
+(defun microsoft-versioned-shared-library-file-name (name version)
+  "This tradition records no soname, and adds no prefix, so a version is shown in
+the file name alone."
+  (concatenate 'string name "-" version ".dll"))
+
+(defun microsoft-import-library-file-name (name)
+  "The library a consumer links against carries the artifact's own name with the
+suffix of a static library, because the linker produces both. A project that
+declared a static library and a shared library of one name would therefore have
+two products of one name; it cannot, because two build targets of one name are
+refused when the description is read."
+  (concatenate 'string name ".lib"))
+
 (defgeneric discover-toolchain (designation)
   (:documentation
    "Return the interrogated toolchain that DESIGNATION names. A designation

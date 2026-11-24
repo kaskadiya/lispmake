@@ -347,14 +347,23 @@ family that is not a compiler at all fits the same protocol: the kit is
 interrogated once like any other, and its own archive tool answers for packaging.
 
 A family states the names its tradition gives, and inherits the system's
-convention where the two agree. The GNU family inherits every name; the Microsoft
-family restates all four, because on Windows its tradition differs on all four:
-an object is .obj rather than .o, a static library is foo.lib rather than
-libfoo.a, a shared library is foo.dll rather than libfoo.dll, and the library a
-consumer links against carries the artifact's own name rather than a .dll.a
-suffix. A project that declared a static library and a shared library of one name
-would therefore have two products of one name; it cannot, because two build
-targets of one name are refused when the description is read.
+convention where the two agree. The Microsoft family restates all of them, because
+on Windows its tradition differs on each: an object is .obj rather than .o, a
+static library is foo.lib rather than libfoo.a, a shared library is foo.dll rather
+than libfoo.dll, and the library a consumer links against carries the artifact's
+own name rather than a .dll.a suffix. A project that declared a static library and
+a shared library of one name would therefore have two products of one name; it
+cannot, because two build targets of one name are refused when the description is
+read.
+
+The GNU family inherits the system's names only where its driver targets a GNU
+system. clang may target either ABI, so the family asks its driver for a target
+triple and lets the answer decide: the Microsoft names and /implib: for a triple
+whose last component is msvc, the system's conventions and --out-implib otherwise.
+The triple is recorded with the identifications, so the emitted file states the
+fact that chose its names. That is the second thing a family may interrogate,
+after the identity of its programs, and it is why naming could not stay with the
+system: the same system hosts the same program under two conventions.
 
 A family also states how it discovers the files a source includes, because that
 is a fact about the compiler and not about the language. The GNU family writes a
@@ -1089,6 +1098,50 @@ Perl and Lisp; a request for exception handling, which would carry /EHsc as a
 value rather than a default; the winrt headers of the Windows kit, which no
 project here uses; and installation, by ruling 24.
 
+** Feature: the clang family, and the ABI it targets
+
+Complete and verified on Microsoft Windows, with clang 23.1.6 targeting
+x86_64-pc-windows-msvc, llvm-ar 23.1.6, Ninja 1.13.2, and GNU Make 4.4.1.
+
+The clang designation existed from the second milestone and had never been run.
+Running it found the assumption beneath it: one class served gcc and clang
+because both accept the same words, and those words were the GNU tradition's.
+The clang on this host targets the Microsoft ABI, so it drives lld-link, needs
+/implib: rather than --out-implib, and is named in the Microsoft tradition.
+Everything else it shares with the GNU tradition: -MMD -MF writes a dependency
+file whatever the target, -I and -D are the same words, llvm-ar produces archives
+this linker consumes, and the compiler finds the Microsoft headers unaided.
+
+What the feature established:
+
+- A family interrogates not only what its programs are but what they target, and
+  the target triple decides the names it gives. File naming had already moved to
+  the family at the ninth milestone; this is the first time the answer depends on
+  interrogation rather than on the family's identity.
+- The Microsoft tradition's names are stated once, in the toolchain layer, because
+  two families now follow it. The option words that realise them stay with each
+  family, because their drivers spell them differently.
+- A project that names :clang builds one declaration under either ABI, and the
+  emitted file states which ABI it recorded.
+
+Verification performed:
+
+| What                              | Result                                              |
+|-----------------------------------+-----------------------------------------------------|
+| Compilation of every file         | no warning, no note                                 |
+| The clang project, Ninja          | builds, both programs run                           |
+| The same project, GNU Make        | builds, both programs run                           |
+| A second invocation               | no work to do, under both executors                 |
+| An edit to one header             | the same five edges the Microsoft family rebuilds   |
+| The names this family gives       | .obj, .lib, farewell-1.dll and its .lib             |
+| The import-library word           | -Wl,/implib:farewell.lib                            |
+| The triple in the emitted file    | x86_64-pc-windows-msvc                              |
+| The gcc project                   | unchanged: .o, libfarewell.dll.a, --out-implib      |
+| The Microsoft project             | unchanged                                           |
+
+Still deferred: a clang that targets a GNU system, which no platform module can
+serve yet; the GNU branch of the family is exercised by gcc until then.
+
 * Decisions
 
 The operator has ruled on every question this draft raised. Each ruling is
@@ -1152,6 +1205,10 @@ question.
     cannot read rather than emitting a build that would miss header changes.
 28. Order, revised again: the Microsoft family next, before the remaining
     platforms. Ruling 5 is superseded.
+29. clang adapts to the ABI its driver targets: the family interrogates the target
+    triple, and a driver that targets the Microsoft ABI gives its artifacts the
+    Microsoft names and asks for an import library with /implib:. A GNU target
+    keeps the system's conventions.
 
 Ruling 4 is narrow on purpose. ASDF loads lispmake; it does not shape it.
 Nothing in the three stages depends upon it, and a layer that came to depend on

@@ -1,9 +1,15 @@
 ;;;; The toolchain layer: the GNU family.
 ;;;;
-;;;; The GNU Compiler Collection and LLVM clang accept the same option words
-;;;; for the purposes of the current milestone, so one class serves both. The
+;;;; The GNU Compiler Collection and LLVM clang accept the same option words for
+;;;; the purposes of the current milestone, so one class serves both. The
 ;;;; designation selects the family, and the language selects the driver within
 ;;;; it, which is why a C++ build asks for g++ and not gcc.
+;;;;
+;;;; One driver may target more than one ABI, and clang does: the same clang
+;;;; compiles for a GNU system or for the Microsoft one, depending on how it was
+;;;; built. The ABI decides what the artifacts are called and how an import
+;;;; library is asked for, so the family asks each driver for its target triple
+;;;; and states its conventions from the answer.
 
 (in-package #:lispmake.toolchain.gnu)
 
@@ -11,10 +17,13 @@
   ((designation :initarg :designation :reader toolchain-designation)
    (drivers :initarg :drivers :reader toolchain-drivers)
    (archiver :initarg :archiver :reader archiver-program)
+   (triple :initarg :triple :reader toolchain-triple)
+   (abi :initarg :abi :reader toolchain-abi)
    (identifications :initarg :identifications
                     :reader toolchain-identifications))
   (:documentation
-   "One interrogated family of the GNU tradition."))
+   "One interrogated family of the GNU tradition, with the ABI its drivers
+target: :gnu or :microsoft."))
 
 (defmethod discover-toolchain ((designation (eql :gcc)))
   (interrogate :gcc))
@@ -37,33 +46,63 @@
     (t nil)))
 
 (defun interrogate (designation)
-  "Run every program DESIGNATION may call once, and record what each said."
+  "Run every program DESIGNATION may call once, and record what each said. The
+target triple the compiler reports is recorded with them, because the ABI it
+names decides what the artifacts are called."
   (let ((drivers (drivers-of-designation designation))
         (archiver (archiver-of-designation designation)))
     (unless drivers
       (error "The toolchain ~S names no driver." designation))
-    (make-instance 'gnu-toolchain
-                   :designation designation
-                   :drivers drivers
-                   :archiver archiver
-                   :identifications
-                   (append
-                    (loop for (language . driver) in drivers
-                          collect (cons language (version-line driver)))
-                    (list (cons :archive (version-line archiver)))))))
+    (let ((triple (target-triple (cdr (first drivers)))))
+      (make-instance 'gnu-toolchain
+                     :designation designation
+                     :drivers drivers
+                     :archiver archiver
+                     :triple triple
+                     :abi (abi-of-triple triple)
+                     :identifications
+                     (append
+                      (loop for (language . driver) in drivers
+                            collect (cons language (version-line driver)))
+                      (list (cons :target triple)
+                            (cons :archive (version-line archiver))))))))
+
+(defun driver-output (driver &rest arguments)
+  "Run DRIVER with ARGUMENTS, and return everything it wrote, its two streams
+together, because a driver may report itself on either."
+  (handler-case
+      (uiop:run-program (cons driver arguments)
+                        :output :string
+                        :error-output :output
+                        :ignore-error-status t)
+    (error (condition)
+      (error "The toolchain driver ~S could not be run: ~A" driver condition))))
 
 (defun version-line (driver)
   "Return the first line of DRIVER's self-description."
-  (let ((output
-          (handler-case
-              (uiop:run-program (list driver "--version")
-                                :output :string
-                                :error-output :output
-                                :ignore-error-status t)
-            (error (condition)
-              (error "The toolchain driver ~S could not be run: ~A"
-                     driver condition)))))
-    (first-line output)))
+  (first-line (driver-output driver "--version")))
+
+(defun target-triple (driver)
+  "Return the target triple DRIVER compiles for, which is the ABI its artifacts
+belong to and therefore what they are named."
+  (let ((triple (string-downcase (first-line (driver-output driver "-dumpmachine")))))
+    (when (zerop (length triple))
+      (error "The toolchain driver ~S reports no target triple, so the ABI of its artifacts cannot be known."
+             driver))
+    triple))
+
+(defun abi-of-triple (triple)
+  "Return the ABI TRIPLE names: :microsoft where its last component is msvc, and
+:gnu otherwise. The ABI, and not the program's name, decides the conventions of a
+compiler's artifacts, because one program may target either."
+  (if (string= (car (last (uiop:split-string triple :separator "-"))) "msvc")
+      :microsoft
+      :gnu))
+
+(defun microsoft-abi-p (toolchain)
+  "Whether TOOLCHAIN's drivers target the Microsoft ABI, whose tradition names
+artifacts differently from the convention of the system they run on."
+  (eq (toolchain-abi toolchain) :microsoft))
 
 (defun first-line (text)
   (let ((end (or (position #\Newline text) (length text))))
@@ -93,6 +132,32 @@ never reaches it."
 (defmethod archive-driver ((toolchain gnu-toolchain))
   (archiver-program toolchain))
 
+(defmethod object-suffix ((toolchain gnu-toolchain) platform)
+  (if (microsoft-abi-p toolchain)
+      (microsoft-object-suffix)
+      (conventional-object-suffix platform)))
+
+(defmethod static-library-file-name ((toolchain gnu-toolchain) platform name)
+  (if (microsoft-abi-p toolchain)
+      (microsoft-static-library-file-name name)
+      (conventional-static-library-file-name platform name)))
+
+(defmethod shared-library-file-name ((toolchain gnu-toolchain) platform name)
+  (if (microsoft-abi-p toolchain)
+      (microsoft-shared-library-file-name name)
+      (conventional-shared-library-file-name platform name)))
+
+(defmethod versioned-shared-library-file-name ((toolchain gnu-toolchain) platform
+                                               name version)
+  (if (microsoft-abi-p toolchain)
+      (microsoft-versioned-shared-library-file-name name version)
+      (conventional-versioned-shared-library-file-name platform name version)))
+
+(defmethod import-library-file-name ((toolchain gnu-toolchain) platform name)
+  (if (microsoft-abi-p toolchain)
+      (microsoft-import-library-file-name name)
+      (conventional-import-library-file-name platform name)))
+
 (defmethod render-compile-step ((toolchain gnu-toolchain) (step compile-step))
   (list
    (append (list (compile-driver toolchain (compile-step-language step)))
@@ -118,7 +183,7 @@ never reaches it."
            (link-step-objects step)
            (link-step-libraries step)
            (shared-library-words step)
-           (import-library-words step)
+           (import-library-words toolchain step)
            (list "-o" (link-step-output step)))))
 
 (defun include-directory-words (directories)
@@ -200,8 +265,12 @@ compiler takes and the designation a project writes."
   (when (eq (link-step-kind step) :shared-library)
     (list "-shared")))
 
-(defun import-library-words (step)
-  "Ask the linker to write the import library that consumers link against."
+(defun import-library-words (toolchain step)
+  "Ask the linker to write the import library that consumers link against, in the
+word the linker TOOLCHAIN drives reads: the Microsoft tradition states it as
+/implib:, and the linker of the GNU tradition as --out-implib."
   (let ((import-library (link-step-import-library step)))
     (when import-library
-      (list (format nil "-Wl,--out-implib,~A" import-library)))))
+      (if (microsoft-abi-p toolchain)
+          (list (format nil "-Wl,/implib:~A" import-library))
+          (list (format nil "-Wl,--out-implib,~A" import-library))))))

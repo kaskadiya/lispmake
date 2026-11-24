@@ -85,13 +85,17 @@ conventions of the system it runs on are the answers it inherits.")
            #:object-suffix #:static-library-file-name
            #:shared-library-file-name #:versioned-shared-library-file-name
            #:import-library-file-name #:dependency-strategy
+           #:microsoft-object-suffix #:microsoft-static-library-file-name
+           #:microsoft-shared-library-file-name
+           #:microsoft-versioned-shared-library-file-name
+           #:microsoft-import-library-file-name
            #:compile-driver #:link-driver #:archive-driver
            #:discover-toolchain #:render-compile-step #:render-archive-step
            #:render-link-step #:render-packaging-step #:render-image-step
            #:packaging-support-files))
 
 (defpackage #:lispmake.toolchain.gnu
-  (:use #:common-lisp #:lispmake.model #:lispmake.toolchain)
+  (:use #:common-lisp #:lispmake.model #:lispmake.platform #:lispmake.toolchain)
   (:documentation
    "The GNU family: the GNU Compiler Collection and LLVM clang, which accept
 the same option words for the purposes of this milestone.")
