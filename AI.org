@@ -902,6 +902,13 @@ What the milestone established:
   form rather than teaching resolution its conventions.
 - A project names its destination platform, and a designation with no module is
   an error rather than a silent fallback to the host.
+- The graph may carry a file whose content resolution decided, which the command
+  line writes before the build begins and the emitter lists among that edge's
+  inputs. The first such file is the manifest a jar carries: it names the class
+  the program starts at and the jars it needs beside it, so a Java program that
+  depends on a library is run by its own jar rather than by a class path written
+  out by hand. It is written only when its content changes, or every emission
+  would leave its jar stale.
 
 Verification performed:
 
@@ -918,6 +925,8 @@ Verification performed:
 | A public definition               | reached a consumer that never wrote it  |
 | A versioned shared library        | libfarewell-1.dll, import library kept  |
 | A Java dependency                 | --class-path greeting.jar               |
+| A packaged program                | java -jar announce.jar runs it          |
+| A repeated emission               | the manifest is untouched, nothing rebuilt |
 | A Lisp dependency                 | its fasl loaded before the first source |
 | A declared destination            | :windows taken, :solaris refused        |
 | A request the language lacks      | refused, naming the request             |
@@ -1009,9 +1018,12 @@ the first rule of every layer forbids one. Correct this if it is wrong.
 A second question waited for a ruling, and has it. A Java or Lisp dependency is a
 search path rather than a link, and ruling 22 puts the meaning in the language:
 the same resolution that builds a link line builds a class path for one and a
-load path for the other. What remains open is smaller: the manifest of a Java
-program that has dependencies, which would let it be run by its own jar rather
-than by naming a class path.
+load path for the other.
+
+Its remainder is now closed too. A Java program that depends on a library carries
+the class path in its own manifest, so the jar is run by itself; the manifest is
+one instance of a file the graph decides, which the command line writes before
+the build begins.
 
 A third waits for the platform milestone. If AIX 4.3 and Solaris 2.6 are
 destinations only, a platform module states their conventions and no build runs

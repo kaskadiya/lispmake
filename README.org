@@ -135,11 +135,11 @@ source may yield classes it does not name, so an object per source is not
 something Java has. An executable is a jar carrying the class it starts at; a
 static library is a jar; the shared library kind is refused, because the Java
 platform distinguishes no such pair. A Java dependency is a class path, so a
-program that depends on a library is compiled against its jar and is run with
-that jar named beside it:
+program that depends on a library is compiled against its jar and records the jar
+in its own manifest, which is what lets it be run by itself:
 
 #+begin_example
-  java -cp "build\announce.jar;build\greeting.jar" announcement.Main
+  java -jar build\announce.jar
 #+end_example
 
 A Lisp build target is a fasl for each source. A static library is those fasls
@@ -182,13 +182,12 @@ pointing the interpreter at the staged tree:
 #+end_example
 
 A Java project produces jars, and the Java launcher runs them. A program that
-depends on a library names both jars, because a jar knows nothing of its
-neighbours:
+depends on a library names it in its manifest, so the jar suffices:
 
 #+begin_example
   bin\lispmake.cmd example\announcement-java
   ninja -C example\announcement-java\build
-  java -cp "example\announcement-java\build\announce.jar;example\announcement-java\build\greeting.jar" announcement.Main
+  java -jar example\announcement-java\build\announce.jar
 #+end_example
 
 That project asks the platform to chain two commands into one step, the compiler
@@ -257,6 +256,12 @@ with the paths already resolved and quoted for the platform. That is why the
 generated file contains no expressions, no macros, and no variables beyond one
 binding per edge.
 
+One further file may appear beside it: a step that needs a file whose content the
+graph decided, as a Java build target needs the manifest its jar carries, has that
+file written into the build directory and listed among the step's inputs. It is
+written only when its content changes, so an unchanged manifest does not make its
+jar stale.
+
 * The demonstration project
 
 example/announcement declares five build targets: a message library, a
@@ -294,7 +299,8 @@ lispmake names what is wrong, and exits with status 1:
 
 - a dependency that is not declared, naming both build targets
 - a dependency upon a program
-- a dependency in a language that collects none into its artifact
+- a dependency in a language that consumes none
+- a dependency whose two sides consume it differently, naming both languages
 - a cycle among build targets, drawn out as a chain
 - two build targets of one name
 - two sources that would share one object
@@ -304,6 +310,9 @@ lispmake names what is wrong, and exits with status 1:
 - two families serving one language, or none serving it
 - a program that names no entry point, or any other build target that names one
 - include directories or definitions that the language does not read
+- a request the language does not implement
+- a request, or a value of one, the toolchain does not read
+- a destination platform that no module names
 - an absolute path where a relative path is required
 - a directory that holds no lispmake.lisp
 
@@ -318,12 +327,13 @@ GNU Make are both served.
 
 A destination other than the host is refused, because a cross toolchain is not
 yet expressible. A version shows in a file name but no soname is passed, so the
-versioning is not yet that of a POSIX system. Perl, Java, and Lisp take no
-compiler requests. MSVC is deferred by ruling, so a Windows project uses gcc or
-clang from MinGW. A path containing a space cannot be given to Make, which
-separates prerequisites on spaces and offers no quoting for them. Nothing is
-installed outside the build directory: a Perl project points PERL5LIB at the
-staged tree, and a Java program names its class path.
+versioning is not yet that of a POSIX system. Requests are not offered
+everywhere: C and C++ take all three, Java takes warnings and a release but no
+optimisation, and Perl and Lisp take none. MSVC is deferred by ruling, so a
+Windows project uses gcc or clang from MinGW. A path containing a space cannot be
+given to Make, which separates prerequisites on spaces and offers no quoting for
+them. Nothing is installed outside the build directory: a Perl project points
+PERL5LIB at the staged tree.
 
 * License
 
