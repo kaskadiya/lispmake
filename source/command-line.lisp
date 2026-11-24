@@ -51,6 +51,7 @@ or the one the running image belongs to where the project names none."
          (file (merge-pathnames (generator-file-name generator) directory)))
     (ensure-directories-exist directory)
     (ensure-output-directories graph directory)
+    (write-support-files graph directory)
     (with-open-file (stream file
                             :direction :output
                             :if-exists :supersede
@@ -58,6 +59,26 @@ or the one the running image belongs to where the project names none."
       (emit generator graph stream))
     (format t "~&Wrote ~A~%" (namestring file))
     0))
+
+(defun write-support-files (graph directory)
+  "Write the files the graph decided on, so that every edge finds what it reads
+already in place. A file is written only when its content would change: an
+unchanged manifest must not make its artifact stale at every invocation."
+  (dolist (edge (resolved-graph-edges graph))
+    (dolist (file (edge-support-files edge))
+      (write-support-file file directory))))
+
+(defun write-support-file (file directory)
+  (let* ((path (merge-pathnames (support-file-path file) directory))
+         (content (support-file-content file)))
+    (ensure-directories-exist path)
+    (unless (and (probe-file path)
+                 (string= (uiop:read-file-string path) content))
+      (with-open-file (stream path
+                              :direction :output
+                              :if-exists :supersede
+                              :if-does-not-exist :create)
+        (write-string content stream)))))
 
 (defun ensure-output-directories (graph directory)
   "Create the directories that hold the outputs of GRAPH. Ninja makes them

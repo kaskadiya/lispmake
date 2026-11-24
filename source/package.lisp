@@ -44,6 +44,9 @@ depends on nothing.")
    #:environment-platform #:environment-toolchain-designations
    #:edge #:make-edge
    #:edge-rule #:edge-outputs #:edge-inputs #:edge-commands #:edge-depfile
+   #:edge-support-files
+   #:support-file #:make-support-file
+   #:support-file-path #:support-file-content
    #:resolved-graph #:make-resolved-graph
    #:resolved-graph-rules #:resolved-graph-edges
    #:resolved-graph-default-outputs #:resolved-graph-toolchain-identifications))
@@ -77,7 +80,8 @@ which driver program a language requires.")
            #:toolchain-languages
            #:compile-driver #:link-driver #:archive-driver
            #:discover-toolchain #:render-compile-step #:render-archive-step
-           #:render-link-step #:render-packaging-step #:render-image-step))
+           #:render-link-step #:render-packaging-step #:render-image-step
+           #:packaging-support-files))
 
 (defpackage #:lispmake.toolchain.gnu
   (:use #:common-lisp #:lispmake.model #:lispmake.toolchain)

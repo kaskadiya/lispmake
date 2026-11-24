@@ -375,11 +375,15 @@ here, and is no artifact of its own."
                 :entry-point (build-target-entry-point build-target)
                 :requests (build-target-requests build-target)
                 :search-path search-path
-                :class-path (join-search-path platform search-path))))
+                :class-path (join-search-path platform search-path)))
+         (support-files (packaging-support-files toolchain step)))
     (list (make-edge :rule :package
                      :outputs (list artifact)
-                     :inputs (append sources (packaging-step-search-path step))
-                     :commands (render-packaging-step toolchain step)))))
+                     :inputs (append sources
+                                     search-path
+                                     (mapcar #'support-file-path support-files))
+                     :commands (render-packaging-step toolchain step)
+                     :support-files support-files))))
 
 (defun image-edges (build-target language platform toolchain source-prefix
                     table produced)

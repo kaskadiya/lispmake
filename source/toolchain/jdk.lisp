@@ -58,9 +58,43 @@ said. Neither can be run, and there is no kit to interrogate."
    (append (list (jdk-archiver toolchain)
                  "--create"
                  "--file"
-                 (packaging-step-output step))
-           (main-class-words step)
+                 (packaging-step-output step)
+                 "--manifest"
+                 (manifest-path step))
            (list "-C" (packaging-step-class-root step) "."))))
+
+(defmethod packaging-support-files ((toolchain jdk-toolchain) (step packaging-step))
+  "The manifest the jar carries, which is the only way a jar can name what it
+starts at and what it needs beside it."
+  (list (make-support-file :path (manifest-path step)
+                           :content (manifest-content step))))
+
+(defun manifest-path (step)
+  "Where the manifest of STEP is written, beneath the build directory, so that no
+two build targets share one."
+  (format nil "manifests/~A.mf" (jar-stem (packaging-step-output step))))
+
+(defun jar-stem (output)
+  (if (and (> (length output) 4)
+           (string-equal (subseq output (- (length output) 4)) ".jar"))
+      (subseq output 0 (- (length output) 4))
+      output))
+
+(defun manifest-content (step)
+  "Write the manifest: the class the jar starts at, and the jars it needs beside
+it. Lines end as the manifest specification says, not as the platform ends them."
+  (with-output-to-string (stream)
+    (labels ((line (control &rest arguments)
+               (apply #'format stream control arguments)
+               (format stream "~C~C" #\Return #\Newline)))
+      (line "Manifest-Version: 1.0")
+      (let ((entry-point (packaging-step-entry-point step)))
+        (when entry-point
+          (line "Main-Class: ~A" entry-point)))
+      (let ((files (packaging-step-search-path step)))
+        (when files
+          (line "Class-Path: ~{~A~^ ~}" files)))
+      (format stream "~C~C" #\Return #\Newline))))
 
 (defun class-path-words (step)
   "Name the jars this build target depends on, already joined by the platform."
@@ -101,13 +135,6 @@ the release it was asked for, so a standard is a release rather than a dialect."
       (error "The standard ~S is not one the toolchain ~S reads; write :java8, :java11, :java17, :java21, or :java25."
              value (toolchain-designation toolchain)))
     (list "--release" number)))
-
-(defun main-class-words (step)
-  "Name the class the packaged program starts at, where the build target is a
-program."
-  (let ((entry-point (packaging-step-entry-point step)))
-    (when entry-point
-      (list "--main-class" entry-point))))
 
 (defun locate (name)
   "Return the program this toolchain calls for NAME, and its self-description.

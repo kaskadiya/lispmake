@@ -68,3 +68,13 @@ packaging, with TOOLCHAIN, each a list of unquoted words."))
   (:documentation
    "Return the commands that perform STEP, a whole-target translation ending in
 an executable image, with TOOLCHAIN, each a list of unquoted words."))
+
+(defgeneric packaging-support-files (toolchain step)
+  (:documentation
+   "Return the files STEP needs before it runs, as support-file values whose
+content this layer alone knows how to write. The command line writes them, and
+the emitter lists them among the edge's inputs, so a step never invents a file
+its executor cannot see.")
+  (:method ((toolchain toolchain) step)
+    (declare (ignore step))
+    nil))

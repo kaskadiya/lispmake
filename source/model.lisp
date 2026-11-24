@@ -101,16 +101,25 @@ languages do not translate its sources needs none."
   platform
   toolchain-designations)
 
+(defstruct support-file
+  "A file a step needs before it runs, whose content resolution decided. Lispmake
+writes it when it writes the build file, so no command has to invent it and no
+emitter has to know its format."
+  path
+  content)
+
 (defstruct edge
   "One node of the resolved graph: outputs from inputs, by one rule, with the
 complete commands that produce them, each a list of words. An aggregate edge
 has no command. A compile edge may name the dependency file its compiler
-writes."
+writes. SUPPORT-FILES are files written before the build begins, which the edge
+reads and so depends on."
   rule
   outputs
   inputs
   commands
-  depfile)
+  depfile
+  support-files)
 
 (defstruct resolved-graph
   "Everything an emitter needs, and nothing an emitter must decide."
