@@ -13,8 +13,10 @@ how to use it.
 * Requirements
 
 SBCL, Ninja, and a GNU-family compiler: gcc and g++ of the GNU Compiler
-Collection, or clang and clang++ of LLVM. A project in Java needs a Java
-Development Kit instead, and a project in Lisp needs SBCL as its compiler.
+Collection, or clang and clang++ of LLVM. On Windows, Visual Studio with its C++
+toolset serves instead, and needs no developer prompt: lispmake interrogates the
+installation for the directories its programs require. A project in Java needs a
+Java Development Kit instead, and a project in Lisp needs SBCL as its compiler.
 
 Lispmake runs in one of two ways. bin/lispmake.cmd loads the system from this
 repository at every invocation, so it always runs the current source, and it
@@ -69,10 +71,21 @@ project; anything before it may compute what the description needs.
 | definition             | a name, and an optional value                    |
 
 The toolchains are the compiler families the project permits, written as a list:
-:gcc, :clang, :jdk, or :sbcl. A language present in the project is served by
-exactly one declared family, and a project whose languages all stage their
+:gcc, :clang, :msvc, :jdk, or :sbcl. A language present in the project is served
+by exactly one declared family, and a project whose languages all stage their
 sources declares none. Two families serving one language is an error naming both,
 rather than a precedence rule the project cannot see.
+
+The Microsoft family, :msvc, takes the place of gcc on a Windows system, and
+states its own names for what it produces: an object is foo.obj, a library is
+foo.lib, and a shared library is foo.dll, with the library a consumer links also
+named foo.lib. Its compiler discovers header dependencies by reporting the files
+it includes as it compiles, which Ninja reads; GNU Make cannot read that report,
+and refuses such a project by name rather than building it without header
+tracking. The two families also disagree about exports: the GNU linker on Windows
+exports every symbol of a shared library, while the Microsoft linker exports only
+what a source declares, so a project built by both states its exports in the
+header, as __declspec(dllexport) guarded by =#if defined(_MSC_VER)=.
 
 The language is :c, :cxx, :perl, :java, or :lisp.
 
@@ -87,8 +100,8 @@ refuse the key, so neither an omission nor a surplus passes unnoticed.
 
 The :sources and :include-directories keys hold paths relative to the project
 root, written as strings. Headers are not listed among sources: they are found
-through the compiler's own dependency files, so an edit to a header rebuilds
-exactly the objects that include it, and nothing else.
+through the compiler's own report of what it included, so an edit to a header
+rebuilds exactly the objects that include it, and nothing else.
 
 The :definitions key holds compiler definitions, each built by =definition=. A
 definition with a value produces -DNAME=VALUE; without one, -DNAME.
@@ -104,7 +117,9 @@ The :optimisation, :warnings, and :standard keys are neutral requests, not flags
 :strict, or :errors; :standard takes a standard of the language being built, such
 as :c17, :cxx20, or :java17. The toolchain renders them into its own words, a
 request it does not read is an error naming the request, and a value it does not
-read is an error naming the values it does.
+read is an error naming the values it does. A family may express fewer standards
+than its language has: the Microsoft family compiles C11 at the earliest and
+C++14 at the earliest, and refuses :c89, :c99, :cxx98, and :cxx11 by name.
 
 The :version key belongs to a shared library. It is shown in the artifact's name
 where the platform has a way to show one, as libfarewell-1.dll on Windows, and a
@@ -275,8 +290,9 @@ programs greet and depart. Three edges from its generated file:
 #+end_example
 
 The greet program reaches libmessage.a only through its dependency on the
-greeting library. File names carry the conventions of the platform, because
-resolution asks the platform for each name rather than assembling one.
+greeting library. File names carry the conventions of the compiler family, which
+inherits the platform's own convention where its tradition does not differ;
+resolution asks for each name rather than assembling one.
 
 example/announcement-perl is the other demonstration: one staged build target
 whose sources are a module under lib/ and a program under bin/, copied to the
@@ -292,6 +308,16 @@ example/announcement-lisp is the fourth: a library whose product is a single
 fasl, and a program whose product is an image of about forty megabytes. The
 program is produced by compiling each source, loading it, and writing out the
 image the loaded forms now inhabit.
+
+example/announcement-msvc is the fifth: the same project as the first, built by
+the Microsoft family rather than the GNU one. Its link edges name what that
+tradition names, and its shared library states the symbol it exports:
+
+#+begin_example
+  build greet.exe: link obj/source/main.obj greeting.lib message.lib
+  build farewell-1.dll farewell.lib: link obj/source/farewell.obj
+  build depart.exe: link obj/source/farewell_main.obj farewell.lib
+#+end_example
 
 * Diagnostics
 
@@ -312,6 +338,8 @@ lispmake names what is wrong, and exits with status 1:
 - include directories or definitions that the language does not read
 - a request the language does not implement
 - a request, or a value of one, the toolchain does not read
+- a standard the compiler family cannot express, naming the ones it can
+- an executor that cannot read the compiler's dependency report
 - a destination platform that no module names
 - an absolute path where a relative path is required
 - a directory that holds no lispmake.lisp
@@ -329,10 +357,14 @@ A destination other than the host is refused, because a cross toolchain is not
 yet expressible. A version shows in a file name but no soname is passed, so the
 versioning is not yet that of a POSIX system. Requests are not offered
 everywhere: C and C++ take all three, Java takes warnings and a release but no
-optimisation, and Perl and Lisp take none. MSVC is deferred by ruling, so a
-Windows project uses gcc or clang from MinGW. A path containing a space cannot be
-given to Make, which separates prerequisites on spaces and offers no quoting for
-them. Nothing is installed outside the build directory: a Perl project points
+optimisation, and Perl and Lisp take none. The Microsoft family expresses C11 and
+later and C++14 and later, and refuses the older standards by name; it also adds
+/EHsc to C++, as Microsoft's own project system does, because ordinary
+standard-library code requires it. A build file written for that family names the
+directories of the installation it recorded, so it belongs to that machine, where
+a GNU build file names programs the path finds. A path containing a space cannot
+be given to Make, which separates prerequisites on spaces and offers no quoting
+for them. Nothing is installed outside the build directory: a Perl project points
 PERL5LIB at the staged tree.
 
 * License

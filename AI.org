@@ -8,7 +8,7 @@ README.org. The governing specification is agents.org.
 
 * Status
 
-Eight milestones are complete and verified. The first emitted one C executable.
+Nine milestones are complete and verified. The first emitted one C executable.
 The second added compiler-written dependency files, a C++ language module, and a
 driver chosen by language. The third added static and shared libraries and
 dependencies between build targets. The fourth added the GNU Make backend. The
@@ -20,15 +20,19 @@ seventh added Lisp, whose product is a fasl for a library and a saved executable
 image for a program, which is what made one language state two forms. The eighth
 closed the gaps the earlier milestones had recorded: a library's usage
 requirements, neutral compiler requests, versioned shared libraries, and
-dependencies in the languages whose dependencies are search paths.
+dependencies in the languages whose dependencies are search paths. The ninth
+added the Microsoft family, the first compiler family to share a system with
+another, and the milestone that moved artifact naming and dependency discovery
+into the family because a system could no longer answer for both traditions.
 
 The specification names five supported languages, C, C++, Perl, Java, and Lisp,
 and five destination platforms. All five languages are implemented, and every
 feature this document describes is implemented and verified on Windows, which is
 the only platform with a module. The platform milestone is suspended by the
 operator's ruling until the features were ready. The design this document
-records stands unchanged apart from one boundary amendment, stated under Module
-boundaries. The omissions each milestone left are stated under Progress.
+records stands as the earlier milestones stated it apart from the naming boundary
+recorded under Module boundaries, which replaces the amendment the sixth milestone
+made. The omissions each milestone left are stated under Progress.
 * Architectural position
 
 lispmake is a metabuild system. A project describes itself in lispmake.lisp, in
@@ -122,55 +126,71 @@ defect in resolution and is repaired there, never worked around in the emitter.
 
 Each layer answers one question and is ignorant of the answers to the others.
 
-| Layer     | Knows                                          | Ignores                          |
-|-----------+------------------------------------------------+----------------------------------|
-| Platform  | conventions of one operating system            | compilers and build executors    |
-| Toolchain | one concrete compiler driver and its options   | build executors                  |
-| Language  | how one language's sources become artifacts    | compilers, build executors       |
-| Generator | the syntax of one build executor               | how the graph was derived        |
+| Layer     | Knows                                             | Ignores                       |
+|-----------+---------------------------------------------------+-------------------------------|
+| Platform  | conventions of one operating system               | compilers and build executors |
+| Toolchain | one compiler family, its options, and its names   | build executors               |
+| Language  | how one language's sources become artifacts       | build executors               |
+| Generator | the syntax of one build executor                  | how the graph was derived     |
 
 The three layers named in the specification, platform, language, and generator,
 are joined by the toolchain layer because compiler options are the one thing
 that belongs to neither the operating system nor the language nor the executor.
 Naming it as a layer keeps the other three clean.
 
-One boundary was amended at the sixth milestone. A language may consult the
-platform for the file name of a product, and nothing else. The rule that naming
-belongs to the platform holds exactly where systems differ, which is the reason
-it was written; a product whose name no system varies, such as the package of a
-Java build target, is named by the language that states what the product is. The
-arrow still runs one way: a platform knows no language.
+One boundary was amended at the ninth milestone, and the amendment replaced an
+earlier one rather than joining it. A language may consult a compiler family for
+the file name of a product, and the family in turn inherits the convention of the
+system it runs on. Naming therefore belongs to the family, and the platform states
+its own convention as the default the family starts from. The earlier rule held
+naming to the platform "exactly where systems differ", and the ninth milestone
+showed that premise to be too small: one system may host two traditions, and then
+the system cannot be the last word. A product that no compiler writes, such as the
+package of a Java build target or the fasl of a Lisp source, the language still
+names itself. The arrow runs one way: a family knows no language module, and a
+platform knows neither.
 
 ** Platform layer
 
-A platform value states the conventions of one operating system. It supplies
-file-name suffixes for object files, executables, static libraries, shared
-libraries, and, where the system distinguishes it, the import library that
-accompanies a shared library; the path separator; the conventions under which a
-shared library is located at run time; and the quoting a command word requires
-before the system's own command parser sees it.
+A platform value states the conventions of one operating system. It supplies the
+file name of an executable; the conventions its own tradition gives an object
+file, a static library, and a shared library, with the versioned and import forms
+of the last two; the path separator; the quoting a command word requires before
+the system's own command parser sees it; the word that chains one command to the
+next; and the command that copies a file.
 
 Generic functions, dispatched on the platform class:
 
-| Function                 | Returns                                           |
-|--------------------------+---------------------------------------------------|
-| object-suffix            | suffix string, for example ".o"                   |
-| executable-file-name     | the file name of a program called NAME            |
-| static-library-file-name | the file name of a static library called NAME     |
-| shared-library-file-name | the file name of a shared library called NAME     |
-| versioned-shared-library-file-name | that name at one version, where the system shows one |
-| import-library-file-name | the file a consumer links, for that library NAME  |
-| path-separator           | the character between the entries of a search path |
-| quote-command-word       | a word rendered safe for the system parser        |
-| command-separator        | the word that chains one command to the next      |
-| chain-command            | a sequence of commands as one command line        |
-| copy-command-words       | the words that copy one file to another           |
+| Function                                        | Returns                                     |
+|-------------------------------------------------+---------------------------------------------|
+| executable-file-name                            | the file name of a program called NAME      |
+| conventional-object-suffix                      | the suffix of an object file                |
+| conventional-static-library-file-name           | the file name of a static library, NAME     |
+| conventional-shared-library-file-name           | the file name of a shared library, NAME     |
+| conventional-versioned-shared-library-file-name | that name at one version                    |
+| conventional-import-library-file-name           | the file a consumer links, for NAME         |
+| path-separator                                  | the character between search-path entries   |
+| quote-command-word                              | a word rendered safe for the system parser  |
+| command-separator                               | the word that chains two commands           |
+| chain-command                                   | a sequence of commands as one command line  |
+| copy-command-words                              | the words that copy one file to another     |
 
-File naming belongs to this layer because it is exactly where systems differ: a
-static library is an archive with a "lib" prefix and a ".a" suffix on the GNU
-systems, while Windows distinguishes a shared library from the import library an
-executable links against. Resolution asks for a file name and never assembles one
-from a prefix and a suffix of its own.
+The word conventional is the whole of the amendment this layer received at the
+ninth milestone. These are the answers of the system's own tradition, and a
+compiler family inherits them, restating one only where its tradition differs on
+the same system: Windows gives a static library the name libfoo.a, while the
+Microsoft family on that system names the same thing foo.lib. Naming still
+belongs here in the first instance, because it is where systems differ; what
+changed is that a system is no longer the last word, because one system may host
+two traditions.
+
+One name is not a convention and stays with the system alone: the file name of an
+executable. What an operating system will run is the operating system's answer,
+and no family overrides it.
+
+File naming is asked for and never assembled: resolution asks a language and a
+family, and the family asks the platform or answers for itself. No stage above
+these two builds a name from a prefix and a suffix of its own.
 
 The word for copying a file belongs here for the same reason. A staged language
 does nothing else, and every system spells it differently; on Windows the
@@ -223,15 +243,16 @@ the layer is the extension point for every language added afterwards.
 | header-extensions     | extensions it treats as headers                    |
 | source-kind           | a source, a header, or neither, from the extension |
 | production-form       | what the language does with one kind of target     |
-| translation-suffix    | the suffix one translated source takes             |
-| artifact-file-name    | the file name of a build target's artifact         |
+| translation-suffix    | the suffix one translated source takes, asked of a |
+|                       | family where the product is a compiler's           |
+| artifact-file-name    | the file name of a build target's artifact, asked  |
+|                       | the same way                                       |
 | entry-point-policy    | whether the language takes an entry point          |
 | accepts-include-directories-p | whether it reads include directories        |
 | accepts-definitions-p | whether it reads compiler definitions              |
 | accepts-request-p     | whether it reads a neutral compiler request        |
 | dependency-form       | how a dependency reaches it: :link, :search-path,  |
 |                       | or :none                                           |
-| dependency-strategy   | how dependencies between sources are discovered    |
 
 Production form is the statement this layer exists to make possible, and it is
 asked per kind of build target, because one language may produce one kind one
@@ -252,7 +273,15 @@ stage that resolves dispatches on it rather than on a compiler's shape.
 
 Because a product may be one no object names, the language also names the
 product: it returns the file name of the artifact, and the suffix that one
-translated source takes. Resolution asks, and assembles no name of its own.
+translated source takes. Where the product is a compiler's, the language asks the
+family, and asks nothing else of it; where the product is its own, as the jar of a
+Java build target and the fasl of a Lisp source are, it answers itself.
+Resolution asks, and assembles no name of its own.
+
+The language no longer states how a source's dependencies are discovered. It
+knows that it has headers, which is a fact about the language; how those headers
+are found is a fact about the compiler, and the ninth milestone moved it to the
+family, where two traditions on one system could each answer for themselves.
 
 A language further states where a program starts, and whether a linker can
 collect its artifacts. Those are the two questions that decide whether a
@@ -274,19 +303,25 @@ identity, its family, its version, and its answers to capability questions.
 Interrogation happens once per resolution, and the answers live in the resolved
 graph, never in a global variable or a cache file.
 
-| Function                  | Returns                                          |
-|---------------------------+--------------------------------------------------|
-| discover-toolchain        | a toolchain value for a designation, or an error |
-| toolchain-identifications | what each driver said about itself               |
-| toolchain-languages       | the languages this family compiles               |
-| compile-driver            | the program that compiles one language           |
-| link-driver               | the program that links one language              |
-| archive-driver            | the program that collects a static library       |
-| render-compile-step       | the commands of one compile step                 |
-| render-archive-step       | the commands of one archiving                    |
-| render-link-step          | the commands of one linking                      |
-| render-packaging-step     | the commands of one translation and packaging    |
-| render-image-step         | the commands of one translation into an image    |
+| Function                           | Returns                                          |
+|------------------------------------+--------------------------------------------------|
+| discover-toolchain                 | a toolchain value for a designation, or an error |
+| toolchain-identifications          | what each driver said about itself               |
+| toolchain-languages                | the languages this family compiles               |
+| compile-driver                     | the program that compiles one language           |
+| link-driver                        | the program that links one language              |
+| archive-driver                     | the program that collects a static library       |
+| object-suffix                      | the suffix this family gives an object           |
+| static-library-file-name           | the file name this family gives a static library |
+| shared-library-file-name           | the file name this family gives a shared library |
+| versioned-shared-library-file-name | that name at one version                         |
+| import-library-file-name           | the file a consumer links, for that library      |
+| dependency-strategy                | how this family discovers a source's includes    |
+| render-compile-step                | the commands of one compile step                 |
+| render-archive-step                | the commands of one archiving                    |
+| render-link-step                   | the commands of one linking                      |
+| render-packaging-step              | the commands of one translation and packaging    |
+| render-image-step                  | the commands of one translation into an image    |
 
 This layer alone knows the spelling "-O2", "-std=c17", "/std:c++20",
 "-Wl,--as-needed", or "-shared". Everything above it asks for an effect and
@@ -304,17 +339,58 @@ family serves each language: none is an error, and two is an error naming both.
 So a project names no driver, no language module names a family, and a project
 that mixes C with Java declares gcc and the kit together.
 
-The population is the GNU family, the GNU Compiler Collection and LLVM clang,
-and the Java Development Kit. MSVC is deferred by ruling, and one class per
-family keeps that addition confined to this layer when it arrives. A family that
-is not a compiler at all fits the same protocol: the kit is interrogated once
-like any other, and its own archive tool answers for packaging.
+The population is the GNU family, the GNU Compiler Collection and LLVM clang;
+the Microsoft family, its compiler, its linker, and its librarian; the Java
+Development Kit; and Steel Bank Common Lisp. One class per family keeps every
+addition confined to this layer, which is what the ninth milestone tested. A
+family that is not a compiler at all fits the same protocol: the kit is
+interrogated once like any other, and its own archive tool answers for packaging.
+
+A family states the names its tradition gives, and inherits the system's
+convention where the two agree. The GNU family inherits every name; the Microsoft
+family restates all four, because on Windows its tradition differs on all four:
+an object is .obj rather than .o, a static library is foo.lib rather than
+libfoo.a, a shared library is foo.dll rather than libfoo.dll, and the library a
+consumer links against carries the artifact's own name rather than a .dll.a
+suffix. A project that declared a static library and a shared library of one name
+would therefore have two products of one name; it cannot, because two build
+targets of one name are refused when the description is read.
+
+A family also states how it discovers the files a source includes, because that
+is a fact about the compiler and not about the language. The GNU family writes a
+dependency file in make syntax, which every executor here reads. The Microsoft
+family cannot write one; it reports each included file on its standard output
+while it compiles, and that report is readable by an executor that knows the
+prefix it carries and unreadable by one that does not. The answer is recorded on
+each edge of the graph, so no emitter decides it and no executor is surprised by
+it.
+
+A family whose programs require the machine's configuration is interrogated for
+it. The GNU family runs each driver once and records what it said. The Microsoft
+family asks the installation query where Visual Studio is, reads the toolset
+version the installation designates in a file of its own, reads the newest version
+of the Windows kit by numeric order, and records the include and library
+directories that follow. Every one of those directories is passed on every
+command, because the compiler refuses to infer one: asked to compile a source that
+includes a system header without them, it reports that no include path is set.
+What an ambient variable supplies on another system, this family states in the
+build file. A build file written for this family therefore belongs to the machine
+whose installation it recorded, where a GNU build file names programs the path
+finds; that is the price of stating what another system leaves ambient.
 
 A family holds one driver per language: gcc compiles C and g++ compiles C++,
 clang and clang++ likewise. Which program a language requires is a fact about
 the toolchain, so no language module names a driver. Interrogation runs every
 driver the family may call, once, at resolution; the answers become part of the
 resolved graph and appear in the emitted file's header.
+
+One word the Microsoft family contributes without being asked is /EHsc, which
+enables exception handling for C++. Microsoft's own project system enables it,
+ordinary standard-library code requires it, and without it the toolset warns
+about code it compiled correctly. It is recorded here rather than left hidden,
+because it is the one default the family adds on its own; a fourth neutral
+request would carry it as a value, and the vocabulary has no key for exception
+handling.
 
 ** Generator layer
 
@@ -341,6 +417,14 @@ neither.
 The emitter also writes the aggregate that makes an unqualified invocation
 build every declared target, so that "build everything" requires no argument.
 
+The emitter also renders the dependency mechanism the graph recorded, because a
+mechanism is the executor's to read and no longer the language's to state. Ninja
+writes a depfile and deps = gcc for a compiler that writes a dependency file, and
+deps = msvc for one that reports include notes, together with the prefix those
+notes carry. GNU Make reads a dependency file and nothing else, so it refuses a
+graph whose compiler reports notes, naming the mechanism and the way out, rather
+than emitting a build that would not rebuild when a header changed.
+
 * Source layout
 
 One file per module, one package per module.
@@ -363,6 +447,7 @@ One file per module, one package per module.
     toolchain/
       toolchain.lisp
       gnu.lisp
+      msvc.lisp
       jdk.lisp
       sbcl.lisp
     language/
@@ -390,8 +475,8 @@ Permitted dependencies run one way only:
 |--------------+----------------------------------------|
 | model        | nothing                                |
 | platform     | model                                  |
-| toolchain    | model                                  |
-| language     | model, platform                        |
+| toolchain    | model, platform                        |
+| language     | model, platform, toolchain             |
 | resolution   | model, platform, toolchain, language   |
 | generator    | model, platform                        |
 | description  | model                                  |
@@ -425,17 +510,23 @@ direction of the arrows honest.
 8. The remaining features, verified on Windows: usage requirements, neutral
    compiler requests, versioned shared libraries, and dependencies in every
    language.
-9. The remaining destination platforms, in the order they can be verified:
-   Void Linux and NetBSD under emulation, then AIX 4.3 and Solaris 2.6, whose
-   media are not freely obtainable.
+9. The Microsoft family, on the system that hosts it: a second tradition of
+   naming artifacts, a second means of discovering dependencies, and an
+   installation interrogated for the directories its programs require.
+10. The remaining destination platforms, in the order they can be verified:
+    Void Linux and NetBSD under emulation, then AIX 4.3 and Solaris 2.6, whose
+    media are not freely obtainable.
 
-The order was confirmed by the operator three times: the library milestone
+The order was confirmed by the operator four times: the library milestone
 precedes the platform milestone, so that library conventions are settled
 against one system and generalised afterwards; the Makefile backend precedes
 Perl, so that the generator layer is proved by a second backend before the
-language layer is stretched by a language that has no compiler; and Java and
+language layer is stretched by a language that has no compiler; Java and
 Lisp precede the platforms, because both are verifiable on the host at hand
-while the platforms need an emulator and images that are not installed on it.
+while the platforms need an emulator and images that are not installed on it;
+and the Microsoft family precedes the platforms because it is the second
+tradition on the host at hand, and the one that shows where naming and
+dependency discovery belong.
 
 * Progress
 
@@ -939,6 +1030,65 @@ without which a destination other than the host cannot be served; sonames, which
 a POSIX module will state; requests for Perl and Lisp, and for Java beyond
 warnings and release; and installation, by ruling 24.
 
+** Milestone 9: the Microsoft family
+
+Complete and verified on Microsoft Windows, with Visual Studio 18 Community,
+toolset 14.52, compiler 19.52, the Windows kit 10.0.26100.0, Ninja 1.13.2, and
+GNU Make 4.4.1.
+
+What the milestone established:
+
+- A fourth family, and the first that shares a system with another. Its program,
+  include, and library directories are interrogated: the installation query names
+  Visual Studio, the installation's own file names the default toolset, and the
+  newest Windows kit is chosen by numeric order of its components. Every one of
+  those directories is passed on every command, because the compiler reports that
+  no include path is set rather than inferring one.
+- File naming moved from the platform to the family, with the platform's own
+  tradition as the default. One system hosts two traditions, so a system can no
+  longer be the last word: this family writes .obj objects, .lib libraries, .dll
+  shared libraries with no prefix, and the same .lib for the library a consumer
+  links.
+- Dependency discovery moved from the language to the family. A language knows
+  only that it has headers; the family states how they are found, and the answer
+  is recorded on each edge so that an emitter renders what the mechanism requires
+  and no emitter decides it.
+- The Ninja backend writes deps = msvc and the prefix include notes carry, which
+  is a mechanism it did not have to understand before. The Make backend refuses a
+  graph whose compiler reports notes, naming the mechanism and the way out.
+
+Verification performed:
+
+| What                                | Result                                                       |
+|-------------------------------------+--------------------------------------------------------------|
+| Compilation of every file           | no warning, no note                                          |
+| The demonstration project, Ninja    | builds, both programs run                                    |
+| The same project, GNU Make          | refused, naming the mechanism                                |
+| A second invocation                 | no work to do                                                |
+| An edit to one header               | exactly the five edges that read it                          |
+| The names this family gives         | .obj, .lib, farewell-1.dll and its .lib                      |
+| A repeated emission                 | byte-identical                                               |
+| The saved image                     | builds the project from a clean directory                    |
+| The other four examples             | unchanged, under both executors                              |
+| A standard the toolset rejects      | C89 and C++98 refused, naming what it reads                  |
+| A language no family serves         | refused, naming the language                                 |
+| Two families serving one language   | refused, naming both                                         |
+| A shared library exporting none     | writes no import library, so its consumer fails with LNK1181 |
+
+The last row is the one behaviour a project may meet without expecting it. The
+Microsoft linker writes an import library only where the library exports a
+symbol, unlike the GNU linker on the same system, which exports every symbol
+unless told otherwise. A project that builds under both families therefore states
+its exports in its header, as the demonstration project does. Ninja does not
+verify that an edge wrote every output it declared, so such a library builds
+without notice when nothing consumes it, and fails with the missing file named
+when something does.
+
+Still deferred: the destination platforms other than Windows; the requests for
+Perl and Lisp; a request for exception handling, which would carry /EHsc as a
+value rather than a default; the winrt headers of the Windows kit, which no
+project here uses; and installation, by ruling 24.
+
 * Decisions
 
 The operator has ruled on every question this draft raised. Each ruling is
@@ -950,7 +1100,7 @@ question.
 3. Milestone 1 scope: C alone; C++ arrives with milestone 2.
 4. System definition: ASDF counts as an external library; it is permitted, and
    parts of it may be taken or reimplemented.
-5. Compiler families: MSVC is deferred.
+5. Compiler families: MSVC is deferred. Superseded by ruling 28.
 6. Build directory: an argument defaulting to build/ in the project root.
 7. Inspectability: the resolved graph is printable, behind a flag.
 8. Destination platforms: Windows, macOS, Linux, AIX, Solaris, and BSD, one
@@ -994,6 +1144,14 @@ question.
     directory.
 25. Order, revised again: every feature is completed and verified on Windows
     before the platform milestone resumes.
+26. File naming: the compiler family states it, and the platform states its own
+    tradition as the default the family inherits. One system may host two
+    traditions, so a system is no longer the last word.
+27. Dependency discovery: the compiler family states it, and the resolved graph
+    records the mechanism for the emitter. GNU Make refuses a mechanism it
+    cannot read rather than emitting a build that would miss header changes.
+28. Order, revised again: the Microsoft family next, before the remaining
+    platforms. Ruling 5 is superseded.
 
 Ruling 4 is narrow on purpose. ASDF loads lispmake; it does not shape it.
 Nothing in the three stages depends upon it, and a layer that came to depend on
@@ -1006,6 +1164,19 @@ name another directory, and no layer may read it from the environment.
 Ruling 7 is realised as the flag --print-resolved-graph, which writes the
 resolved graph to standard output as Lisp and performs no emission. A project
 can therefore be examined, and resolution tested, without an executor present.
+
+Ruling 26 answers a question the platform milestone would have asked in any case,
+and answers it earlier. The specification says a platform module is what makes
+each system a module, and that no other layer names one; the Microsoft family
+names no system, only its own tradition, and the platform keeps the answer a
+system would give. The word conventional in the platform layer exists so that the
+inheritance is visible in the code rather than asserted in a comment.
+
+Ruling 27 leaves the model carrying the mechanism: an edge records how its
+compiler discovers includes, because two executors read two mechanisms and an
+edge is the only thing both of them see. The alternative, letting each emitter
+infer the mechanism from the shape of a command, would have been a default no
+project could see and no emitter could refute.
 
 * Open
 
@@ -1031,3 +1202,11 @@ there, which makes them verifiable by reading the emitted file and by nothing
 else. If lispmake must run on them, an implementation other than SBCL is needed,
 and the choice of implementation becomes a decision of this document rather than
 an accident of what happens to be installed on the host.
+
+Two smaller questions are open, both raised by the Microsoft family and neither
+blocking. The prefix of an include note is written into the emitted file as the
+English text this toolset produces; a localised installation writes another, and
+the prefix would then have to be interrogated rather than stated. And /EHsc is
+passed for C++ with no request to carry it, which ruling 21 would rather have as a
+value the project chooses; a fourth request would need the vocabulary extended in
+every language that reads requests, and in every family that renders one.
