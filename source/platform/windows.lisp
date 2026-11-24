@@ -12,30 +12,31 @@
 (defmethod make-platform ((designation (eql :windows)))
   (make-instance 'windows-platform))
 
-(defmethod object-suffix ((platform windows-platform))
+(defmethod conventional-object-suffix ((platform windows-platform))
   ".o")
 
 (defmethod executable-file-name ((platform windows-platform) name)
   (concatenate 'string name ".exe"))
 
-(defmethod static-library-file-name ((platform windows-platform) name)
+(defmethod conventional-static-library-file-name ((platform windows-platform) name)
   (concatenate 'string "lib" name ".a"))
 
-(defmethod shared-library-file-name ((platform windows-platform) name)
+(defmethod conventional-shared-library-file-name ((platform windows-platform) name)
   (concatenate 'string "lib" name ".dll"))
 
-(defmethod versioned-shared-library-file-name ((platform windows-platform) name version)
+(defmethod conventional-versioned-shared-library-file-name ((platform windows-platform)
+                                                            name version)
   "Windows records no soname, so a version is shown in the file name alone, and
 the import library keeps its unversioned name."
   (concatenate 'string "lib" name "-" version ".dll"))
 
-(defmethod path-separator ((platform windows-platform))
-  ";")
-
-(defmethod import-library-file-name ((platform windows-platform) name)
+(defmethod conventional-import-library-file-name ((platform windows-platform) name)
   "A shared library on Windows is linked against a separate import library, and
 the pair must be named so that the two are never confused."
   (concatenate 'string "lib" name ".dll.a"))
+
+(defmethod path-separator ((platform windows-platform))
+  ";")
 
 (defmethod quote-command-word ((platform windows-platform) word)
   "Enclose WORD in quotation marks where it contains a character the command

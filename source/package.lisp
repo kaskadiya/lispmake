@@ -44,7 +44,7 @@ depends on nothing.")
    #:environment-platform #:environment-toolchain-designations
    #:edge #:make-edge
    #:edge-rule #:edge-outputs #:edge-inputs #:edge-commands #:edge-depfile
-   #:edge-support-files
+   #:edge-dependency-strategy #:edge-support-files
    #:support-file #:make-support-file
    #:support-file-path #:support-file-content
    #:resolved-graph #:make-resolved-graph
@@ -58,10 +58,13 @@ depends on nothing.")
 artifacts, the quoting its command parser requires, and the word that separates
 one command from the next. This package knows nothing of compilers or of build
 executors.")
-  (:export #:platform #:platform-designation #:object-suffix
-           #:executable-file-name #:static-library-file-name
-           #:shared-library-file-name #:versioned-shared-library-file-name
-           #:import-library-file-name           #:quote-command-word #:path-separator
+  (:export #:platform #:platform-designation #:executable-file-name
+           #:conventional-object-suffix
+           #:conventional-static-library-file-name
+           #:conventional-shared-library-file-name
+           #:conventional-versioned-shared-library-file-name
+           #:conventional-import-library-file-name
+           #:quote-command-word #:path-separator
            #:command-separator #:chain-command
            #:copy-command-words #:host-platform #:make-platform))
 
@@ -71,13 +74,17 @@ executors.")
   (:export #:windows-platform))
 
 (defpackage #:lispmake.toolchain
-  (:use #:common-lisp #:lispmake.model)
+  (:use #:common-lisp #:lispmake.model #:lispmake.platform)
   (:documentation
    "Compiler families, their interrogation, and the option words that realise
-an abstract request. This package alone knows how an option is spelled, and
-which driver program a language requires.")
+an abstract request. This package alone knows how an option is spelled, which
+driver program a language requires, and what its tradition calls a file; the
+conventions of the system it runs on are the answers it inherits.")
   (:export #:toolchain #:toolchain-designation #:toolchain-identifications
            #:toolchain-languages
+           #:object-suffix #:static-library-file-name
+           #:shared-library-file-name #:versioned-shared-library-file-name
+           #:import-library-file-name #:dependency-strategy
            #:compile-driver #:link-driver #:archive-driver
            #:discover-toolchain #:render-compile-step #:render-archive-step
            #:render-link-step #:render-packaging-step #:render-image-step
@@ -89,6 +96,14 @@ which driver program a language requires.")
    "The GNU family: the GNU Compiler Collection and LLVM clang, which accept
 the same option words for the purposes of this milestone.")
   (:export #:gnu-toolchain))
+
+(defpackage #:lispmake.toolchain.msvc
+  (:use #:common-lisp #:lispmake.model #:lispmake.platform #:lispmake.toolchain)
+  (:documentation
+   "The Microsoft family: the compiler, the linker, the librarian, and the
+directories of the installation and the Windows kit that they require from the
+system rather than infer.")
+  (:export #:msvc-toolchain))
 
 (defpackage #:lispmake.toolchain.jdk
   (:use #:common-lisp #:lispmake.model #:lispmake.toolchain)
@@ -105,22 +120,24 @@ compiled, and writes out the image it is running in.")
   (:export #:sbcl-toolchain))
 
 (defpackage #:lispmake.language
-  (:use #:common-lisp #:lispmake.model #:lispmake.platform)
+  (:use #:common-lisp #:lispmake.model #:lispmake.platform #:lispmake.toolchain)
   (:documentation
-   "How sources of one language become objects and artifacts. A language is the
-one layer that may consult the platform for a file name, because a product's
-name is a platform convention exactly where systems differ; it knows nothing of
-compilers or of build executors.")
+   "How sources of one language become objects and artifacts. A language states
+which product it produces, and asks the compiler family for a name only where a
+family's tradition differs from the system's own; a product the language's own
+implementation names, such as the package of a Java build target or the fasl of
+a Lisp source, it names itself. It knows nothing of build executors.")
   (:export #:language #:language-designation
            #:source-extensions #:header-extensions #:source-kind
-           #:dependency-strategy #:production-form #:translation-suffix
+           #:production-form #:translation-suffix
            #:artifact-file-name #:entry-point-policy
            #:accepts-include-directories-p #:accepts-definitions-p
            #:accepts-request-p #:dependency-form
            #:make-language))
 
 (defpackage #:lispmake.language.c
-  (:use #:common-lisp #:lispmake.language #:lispmake.platform)
+  (:use #:common-lisp #:lispmake.language #:lispmake.platform
+        #:lispmake.toolchain)
   (:documentation "The C language module.")
   (:export #:c-language))
 
@@ -132,7 +149,8 @@ translates.")
   (:export #:perl-language))
 
 (defpackage #:lispmake.language.cxx
-  (:use #:common-lisp #:lispmake.language #:lispmake.platform)
+  (:use #:common-lisp #:lispmake.language #:lispmake.platform
+        #:lispmake.toolchain)
   (:documentation "The C++ language module.")
   (:export #:cxx-language))
 
@@ -144,7 +162,8 @@ target in one pass and packages it.")
   (:export #:java-language))
 
 (defpackage #:lispmake.language.lisp
-  (:use #:common-lisp #:lispmake.language #:lispmake.platform)
+  (:use #:common-lisp #:lispmake.language #:lispmake.platform
+        #:lispmake.toolchain)
   (:documentation
    "The Lisp language module, whose product is a fasl for a library and a saved
 image for a program.")

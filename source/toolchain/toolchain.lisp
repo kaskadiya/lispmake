@@ -35,6 +35,61 @@ language requires is a fact about the toolchain, not about the language."))
   (:documentation
    "The program TOOLCHAIN collects static libraries with."))
 
+(defgeneric object-suffix (toolchain platform)
+  (:documentation
+   "The file name suffix TOOLCHAIN gives to an object file on PLATFORM. A family
+whose tradition names objects differently from the system's own says so here; the
+answer PLATFORM gives in its own tradition is the default, and a family that
+follows that tradition inherits it unchanged.")
+  (:method ((toolchain toolchain) (platform platform))
+    (conventional-object-suffix platform)))
+
+(defgeneric static-library-file-name (toolchain platform name)
+  (:documentation
+   "The file name TOOLCHAIN gives to the static library called NAME on PLATFORM,
+defaulting to the convention of the system.")
+  (:method ((toolchain toolchain) (platform platform) name)
+    (conventional-static-library-file-name platform name)))
+
+(defgeneric shared-library-file-name (toolchain platform name)
+  (:documentation
+   "The file name TOOLCHAIN gives to the shared library called NAME on PLATFORM,
+defaulting to the convention of the system.")
+  (:method ((toolchain toolchain) (platform platform) name)
+    (conventional-shared-library-file-name platform name)))
+
+(defgeneric versioned-shared-library-file-name (toolchain platform name version)
+  (:documentation
+   "The file name TOOLCHAIN gives to the shared library called NAME at VERSION on
+PLATFORM, defaulting to the convention of the system.")
+  (:method ((toolchain toolchain) (platform platform) name version)
+    (conventional-versioned-shared-library-file-name platform name version)))
+
+(defgeneric import-library-file-name (toolchain platform name)
+  (:documentation
+   "The file name TOOLCHAIN gives to the library an executable links against in
+order to use the shared library called NAME, defaulting to the convention of the
+system.")
+  (:method ((toolchain toolchain) (platform platform) name)
+    (conventional-import-library-file-name platform name)))
+
+(defgeneric dependency-strategy (toolchain language)
+  (:documentation
+   "How TOOLCHAIN discovers the files a source of LANGUAGE includes, named by the
+designation a build target gives its language:
+  :makefile-depfile  the compiler writes a dependency file in make syntax, which
+                     the edge names and the executor reads
+  :include-notes     the compiler reports each included file on its standard
+                     output, and an executor that understands the report reads it
+  :none              the compiler reports nothing, and no dependency is recorded
+
+Which of the three a family offers is a fact about the family, not about the
+language: one system may host two families that discover dependencies by
+different means, and a language knows only that it has headers.")
+  (:method ((toolchain toolchain) language)
+    (declare (ignore language))
+    :none))
+
 (defgeneric discover-toolchain (designation)
   (:documentation
    "Return the interrogated toolchain that DESIGNATION names. A designation

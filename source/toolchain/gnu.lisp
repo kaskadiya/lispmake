@@ -73,6 +73,15 @@
 (defmethod toolchain-languages ((toolchain gnu-toolchain))
   (mapcar #'car (toolchain-drivers toolchain)))
 
+(defmethod dependency-strategy ((toolchain gnu-toolchain) language)
+  "The family writes a dependency file in make syntax, which is the form every
+executor this system emits for can read. The family states the mechanism for the
+languages it compiles and nothing else, because a designation it does not serve
+never reaches it."
+  (case language
+    ((:c :cxx) :makefile-depfile)
+    (t (call-next-method))))
+
 (defmethod compile-driver ((toolchain gnu-toolchain) language)
   (or (cdr (assoc language (toolchain-drivers toolchain)))
       (error "The toolchain ~S compiles no language ~S."

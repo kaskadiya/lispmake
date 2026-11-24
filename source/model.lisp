@@ -111,14 +111,17 @@ emitter has to know its format."
 (defstruct edge
   "One node of the resolved graph: outputs from inputs, by one rule, with the
 complete commands that produce them, each a list of words. An aggregate edge
-has no command. A compile edge may name the dependency file its compiler
-writes. SUPPORT-FILES are files written before the build begins, which the edge
-reads and so depends on."
+has no command. A compile edge may name the dependency file its compiler writes,
+and always states how its compiler discovers the headers a source includes, in
+the toolchain's own words, because an executor must know which mechanism it is
+being asked to read. SUPPORT-FILES are files written before the build begins,
+which the edge reads and so depends on."
   rule
   outputs
   inputs
   commands
   depfile
+  dependency-strategy
   support-files)
 
 (defstruct resolved-graph

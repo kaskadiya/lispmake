@@ -23,12 +23,22 @@
   (dolist (identification (resolved-graph-toolchain-identifications graph))
     (format stream "# ~A: ~A~%" (car identification) (cdr identification)))
   (terpri stream)
+  (when (include-notes-p graph)
+    (write-line "msvc_deps_prefix = Note: including file:" stream)
+    (terpri stream))
   (dolist (rule (resolved-graph-rules graph))
     (emit-rule generator rule stream))
   (dolist (edge (resolved-graph-edges graph))
     (emit-edge generator edge stream))
   (format stream "default~{ ~A~}~%"
           (mapcar #'escape-path (resolved-graph-default-outputs graph))))
+
+(defun include-notes-p (graph)
+  "Whether any edge of GRAPH discovers the headers it depends on through the
+notes its compiler writes, which this executor reads only once it is told the
+prefix those notes carry."
+  (some (lambda (edge) (eq (edge-dependency-strategy edge) :include-notes))
+        (resolved-graph-edges graph)))
 
 (defmethod emit-rule ((generator ninja-generator) rule stream)
   (unless (eq rule :aggregate)
@@ -45,9 +55,12 @@
              (chain-command (generator-platform generator)
                             (edge-commands edge)
                             :through-interpreter t))))
-  (when (edge-depfile edge)
-    (format stream "  depfile = ~A~%" (escape-path (edge-depfile edge)))
-    (write-line "  deps = gcc" stream))
+  (case (edge-dependency-strategy edge)
+    (:makefile-depfile
+     (format stream "  depfile = ~A~%" (escape-path (edge-depfile edge)))
+     (write-line "  deps = gcc" stream))
+    (:include-notes
+     (write-line "  deps = msvc" stream)))
   (terpri stream))
 
 (defun rule-name (rule)

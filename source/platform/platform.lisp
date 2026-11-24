@@ -11,32 +11,38 @@
   (:documentation
    "The keyword naming PLATFORM, for messages and for inspection."))
 
-(defgeneric object-suffix (platform)
-  (:documentation
-   "The file name suffix PLATFORM gives to an object file."))
-
 (defgeneric executable-file-name (platform name)
   (:documentation
-   "The file name PLATFORM gives to the executable called NAME."))
+   "The file name PLATFORM gives to the executable called NAME. A system states
+this itself, and no compiler family overrides it: what an operating system will
+run is the operating system's to say."))
 
-(defgeneric static-library-file-name (platform name)
+(defgeneric conventional-object-suffix (platform)
   (:documentation
-   "The file name PLATFORM gives to the static library called NAME."))
+   "The file name suffix PLATFORM gives to an object file in its own tradition.
+This is the convention a compiler family inherits, and the one it overrides
+where its tradition names objects differently on the same system."))
 
-(defgeneric shared-library-file-name (platform name)
+(defgeneric conventional-static-library-file-name (platform name)
   (:documentation
-   "The file name PLATFORM gives to the shared library called NAME."))
+   "The file name PLATFORM gives to the static library called NAME in its own
+tradition."))
 
-(defgeneric versioned-shared-library-file-name (platform name version)
+(defgeneric conventional-shared-library-file-name (platform name)
   (:documentation
-   "The file name PLATFORM gives to the shared library called NAME at VERSION.
-A consumer still links the unversioned name, so this is how a system shows a
-version without changing what anything links against."))
+   "The file name PLATFORM gives to the shared library called NAME in its own
+tradition."))
 
-(defgeneric import-library-file-name (platform name)
+(defgeneric conventional-versioned-shared-library-file-name (platform name version)
   (:documentation
-   "The file name PLATFORM gives to the library an executable links against in
-order to use the shared library called NAME."))
+   "The file name PLATFORM gives to the shared library called NAME at VERSION in
+its own tradition. A consumer still links the unversioned name, so this is how a
+system shows a version without changing what anything links against."))
+
+(defgeneric conventional-import-library-file-name (platform name)
+  (:documentation
+   "The file name PLATFORM gives, in its own tradition, to the library an
+executable links against in order to use the shared library called NAME."))
 
 (defgeneric quote-command-word (platform word)
   (:documentation

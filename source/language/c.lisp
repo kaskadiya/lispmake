@@ -18,22 +18,19 @@
 (defmethod header-extensions ((language c-language))
   '("h"))
 
-(defmethod dependency-strategy ((language c-language))
-  :compiler-depfile)
-
 (defmethod production-form ((language c-language) kind)
   (case kind
     (:static-library :compile-and-archive)
     ((:executable :shared-library) :compile-and-link)))
 
-(defmethod translation-suffix ((language c-language) platform)
-  (object-suffix platform))
+(defmethod translation-suffix ((language c-language) toolchain platform)
+  (object-suffix toolchain platform))
 
-(defmethod artifact-file-name ((language c-language) platform name kind)
+(defmethod artifact-file-name ((language c-language) toolchain platform name kind)
   (case kind
     (:executable (executable-file-name platform name))
-    (:static-library (static-library-file-name platform name))
-    (:shared-library (shared-library-file-name platform name))))
+    (:static-library (static-library-file-name toolchain platform name))
+    (:shared-library (shared-library-file-name toolchain platform name))))
 
 (defmethod dependency-form ((language c-language))
   :link)

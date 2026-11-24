@@ -32,14 +32,6 @@
              :header)
             (t :unrecognised)))))
 
-(defgeneric dependency-strategy (language)
-  (:documentation
-   "How dependencies between sources are discovered for LANGUAGE.
-:compiler-depfile when the compiler writes a dependency file beside the object
-it produces, :none when the language offers no such means.")
-  (:method ((language language))
-    :none))
-
 (defgeneric production-form (language kind)
   (:documentation
    "What LANGUAGE does with the sources of a build target of KIND. A language
@@ -65,17 +57,18 @@ compiler, and a compiler is not necessarily a per-file one.")
     (error "The language ~S produces a build target of the kind ~S by no means it knows."
            (language-designation language) kind)))
 
-(defgeneric translation-suffix (language platform)
+(defgeneric translation-suffix (language toolchain platform)
   (:documentation
-   "The suffix LANGUAGE gives to one translated source on PLATFORM. The object
-suffix of a system belongs to the platform layer, and a language whose
-translation product is named by its own implementation says so here."))
+   "The suffix LANGUAGE gives to one translated source built by TOOLCHAIN on
+PLATFORM. A language whose translation product its own implementation names says
+so here; a language that compiles asks the family, which inherits the system's
+own convention where its tradition does not differ."))
 
-(defgeneric artifact-file-name (language platform name kind)
+(defgeneric artifact-file-name (language toolchain platform name kind)
   (:documentation
-   "The file name LANGUAGE gives, on PLATFORM, to the artifact of the build
-target called NAME of kind KIND. Resolution asks this and never assembles a
-name of its own."))
+   "The file name LANGUAGE gives, built by TOOLCHAIN on PLATFORM, to the artifact
+of the build target called NAME of kind KIND. Resolution asks this and never
+assembles a name of its own."))
 
 (defgeneric entry-point-policy (language)
   (:documentation

@@ -32,14 +32,15 @@
     (:static-library :compile-files)
     (:executable :compile-and-image)))
 
-(defmethod translation-suffix ((language lisp-language) platform)
+(defmethod translation-suffix ((language lisp-language) toolchain platform)
   "A compiled Lisp source is named by the implementation that reads it, not by
-the system it runs on."
-  (declare (ignore platform))
+the system it runs on nor by a compiler family."
+  (declare (ignore toolchain platform))
   ".fasl")
 
-(defmethod artifact-file-name ((language lisp-language) platform name kind)
+(defmethod artifact-file-name ((language lisp-language) toolchain platform name kind)
   "A saved image is a program, and carries the system's own name for one."
+  (declare (ignore toolchain))
   (case kind
     (:executable (executable-file-name platform name))))
 

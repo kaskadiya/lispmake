@@ -29,10 +29,10 @@
   (case kind
     ((:executable :static-library) :compile-and-package)))
 
-(defmethod artifact-file-name ((language java-language) platform name kind)
+(defmethod artifact-file-name ((language java-language) toolchain platform name kind)
   "A packaged Java artifact is named by the Java platform, not by the operating
-system, so the suffix is the same everywhere."
-  (declare (ignore platform))
+system and not by a compiler family, so the suffix is the same everywhere."
+  (declare (ignore toolchain platform))
   (case kind
     ((:executable :static-library) (concatenate 'string name ".jar"))))
 

@@ -184,6 +184,7 @@ target resolved before this one, which is what a search path is made of."
       ((:compile-and-link :compile-and-archive)
        (translated-edges build-target language platform
                          (toolchain-serving toolchains language)
+                         toolchains
                          source-prefix table produced))
       (:compile-files
        (compiled-file-edges build-target language platform
@@ -336,16 +337,17 @@ where there is nothing to name."
                  (write-string (path-separator platform) stream))
                (write-string file stream)))))
 
-(defun translated-edges (build-target language platform toolchain source-prefix
-                         table produced)
+(defun translated-edges (build-target language platform toolchain toolchains
+                         source-prefix table produced)
   "Return the edges that translate the sources of BUILD-TARGET and collect the
 results into one artifact."
   (let ((objects (loop for source in (build-target-sources build-target)
-                       collect (object-path source language platform))))
+                       collect (object-path source language toolchain platform))))
     (append
      (compiled-file-edges build-target language platform toolchain source-prefix
                           table produced)
-     (list (final-edge build-target objects language platform toolchain table)))))
+     (list (final-edge build-target objects language platform toolchain toolchains
+                       table)))))
 
 (defun compiled-file-edges (build-target language platform toolchain source-prefix
                             table produced)
@@ -353,7 +355,7 @@ results into one artifact."
   (let ((search-path (when (eq (dependency-form language) :search-path)
                        (search-path build-target table produced))))
     (loop for source in (build-target-sources build-target)
-          for output = (object-path source language platform)
+          for output = (object-path source language toolchain platform)
           collect (compile-edge build-target source output language toolchain
                                 source-prefix table search-path))))
 
@@ -365,7 +367,7 @@ here, and is no artifact of its own."
   (let* ((name (build-target-name build-target))
          (sources (mapcar (lambda (source) (prefix-path source source-prefix))
                           (build-target-sources build-target)))
-         (artifact (artifact-file-name language platform name
+         (artifact (artifact-file-name language toolchain platform name
                                       (build-target-kind build-target)))
          (search-path (search-path build-target table produced))
          (step (make-packaging-step
@@ -396,9 +398,9 @@ to write it in."
          (sources (mapcar (lambda (source) (prefix-path source source-prefix))
                           declared))
          (intermediates (mapcar (lambda (source)
-                                  (object-path source language platform))
+                                  (object-path source language toolchain platform))
                                 declared))
-         (artifact (artifact-file-name language platform name
+         (artifact (artifact-file-name language toolchain platform name
                                       (build-target-kind build-target)))
          (search-path (search-path build-target table produced))
          (step (make-image-step
@@ -433,24 +435,23 @@ directory."
                :inputs (list relative-source)
                :commands (list (copy-command-words platform relative-source source)))))
 
-(defun final-edge (build-target objects language platform toolchain table)
-  "Return the edge that collects or links BUILD-TARGET from its OBJECTS."
-  (let ((artifact (final-artifact-name build-target language platform)))
+(defun final-edge (build-target objects language platform toolchain toolchains table)
+  "Return the edge that collects or links BUILD-TARGET from its OBJECTS. The
+family of the build target names its own artifact; the families of the libraries
+it consumes name the files it links against, which is why every declared family
+is passed and not only the one that serves this build target."
+  (let ((artifact (final-artifact-name build-target language toolchain platform))
+        (libraries (link-libraries build-target platform toolchains table)))
     (case (build-target-kind build-target)
       (:static-library
        (archive-edge objects artifact toolchain))
       (:executable
-       (link-edge objects
-                  (link-libraries build-target platform table)
-                  nil
-                  artifact
-                  :executable
-                  language
-                  toolchain))
+       (link-edge objects libraries nil artifact :executable language toolchain))
       (:shared-library
        (link-edge objects
-                  (link-libraries build-target platform table)
-                  (import-library-file-name platform (build-target-name build-target))
+                  libraries
+                  (import-library-file-name toolchain platform
+                                            (build-target-name build-target))
                   artifact
                   :shared-library
                   language
@@ -460,19 +461,21 @@ directory."
               (build-target-name build-target)
               (build-target-kind build-target))))))
 
-(defun final-artifact-name (build-target language platform)
+(defun final-artifact-name (build-target language toolchain platform)
   "Return the name of the artifact BUILD-TARGET produces, which carries the
-version of a shared library where the platform has a way to show one."
+version of a shared library where the system has a way to show one."
   (let ((name (build-target-name build-target))
         (kind (build-target-kind build-target))
         (version (build-target-version build-target)))
     (if (and version (eq kind :shared-library))
-        (versioned-shared-library-file-name platform name version)
-        (artifact-file-name language platform name kind))))
+        (versioned-shared-library-file-name toolchain platform name version)
+        (artifact-file-name language toolchain platform name kind))))
 
-(defun link-libraries (build-target platform table)
+(defun link-libraries (build-target platform toolchains table)
   "Return the libraries BUILD-TARGET links against, directly and transitively,
-in link order: a dependent's library before the libraries it depends on."
+in link order: a dependent's library before the libraries it depends on. Each
+library is named by the family that serves the language it was built from, so a
+project that mixes languages links each against its own tradition."
   (let ((libraries '())
         (visited (make-hash-table :test #'equal)))
     (labels ((walk (target)
@@ -482,25 +485,35 @@ in link order: a dependent's library before the libraries it depends on."
                    (let ((dependency-target (dependency-target target
                                                                 dependency
                                                                 table)))
-                     (push (link-file-name dependency-target platform) libraries)
+                     (push (link-file-name dependency-target
+                                           (toolchain-serving
+                                            toolchains
+                                            (make-language
+                                             (build-target-language dependency-target)))
+                                           platform)
+                           libraries)
                      (walk dependency-target))))))
       (walk build-target))
     (nreverse libraries)))
 
-(defun link-file-name (build-target platform)
+(defun link-file-name (build-target toolchain platform)
   "Return the file of BUILD-TARGET that a consumer links against, which is the
-import library where the platform keeps one apart from the shared library."
+import library where the family keeps one apart from the shared library."
   (let ((name (build-target-name build-target)))
     (case (build-target-kind build-target)
-      (:static-library (static-library-file-name platform name))
-      (:shared-library (import-library-file-name platform name))
+      (:static-library (static-library-file-name toolchain platform name))
+      (:shared-library (import-library-file-name toolchain platform name))
       (t (error "Build target ~A does not produce a library." name)))))
 
 (defun compile-edge (build-target source object language toolchain source-prefix
                      table search-path)
-  "Return the edge that translates SOURCE into OBJECT."
+  "Return the edge that translates SOURCE into OBJECT. The family states how its
+compiler discovers the headers the source includes, and that answer becomes part
+of the edge, because an executor must know which report it is being asked to
+read."
   (let* ((relative-source (prefix-path source source-prefix))
-         (depfile (dependency-file-path language source))
+         (strategy (dependency-strategy toolchain (language-designation language)))
+         (depfile (dependency-file-path strategy source))
          (step (make-compile-step
                 :source relative-source
                 :output object
@@ -517,7 +530,8 @@ import library where the platform keeps one apart from the shared library."
                :outputs (list object)
                :inputs (append (list relative-source) search-path)
                :commands (render-compile-step toolchain step)
-               :depfile depfile)))
+               :depfile depfile
+               :dependency-strategy strategy)))
 
 (defun archive-edge (objects artifact toolchain)
   "Return the edge that collects OBJECTS into the static library ARTIFACT."
@@ -569,14 +583,14 @@ one name would share an artifact."
           (error "Two edges produce the same file ~A." output))
         (setf (gethash output producers) t)))))
 
-(defun object-path (source language platform)
+(defun object-path (source language toolchain platform)
   "Return the file name of the file SOURCE is translated to."
-  (object-file-name source (translation-suffix language platform)))
+  (object-file-name source (translation-suffix language toolchain platform)))
 
-(defun dependency-file-path (language source)
-  "Return the file name of the dependency file LANGUAGE writes for SOURCE, or
-nil where the language discovers dependencies by no such means."
-  (when (eq (dependency-strategy language) :compiler-depfile)
+(defun dependency-file-path (strategy source)
+  "Return the file name of the dependency file a compiler that writes one records
+for SOURCE, or nil where the family discovers dependencies by another means."
+  (when (eq strategy :makefile-depfile)
     (object-file-name source ".d")))
 
 (defun object-file-name (source suffix)
@@ -644,10 +658,11 @@ or one that climbs out of its directory."
   (loop for edge in (resolved-graph-edges graph)
         for first = t then nil
         do (unless first (format stream "~%   "))
-           (format stream "(edge :rule ~S :outputs (~{~S~^ ~}) :inputs (~{~S~^ ~})~@[ :depfile ~S~]~@[ :commands (~{(~{~S~^ ~})~^ ~})~])"
+           (format stream "(edge :rule ~S :outputs (~{~S~^ ~}) :inputs (~{~S~^ ~})~@[ :dependency-strategy ~S~]~@[ :depfile ~S~]~@[ :commands (~{(~{~S~^ ~})~^ ~})~])"
                    (edge-rule edge)
                    (edge-outputs edge)
                    (edge-inputs edge)
+                   (edge-dependency-strategy edge)
                    (edge-depfile edge)
                    (edge-commands edge)))
   (format stream ")~%")
