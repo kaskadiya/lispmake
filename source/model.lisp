@@ -42,7 +42,9 @@ list of request to value. VERSION is the version of a shared library, or nil."
 (defstruct compile-step
   "One source to be translated into one object, in one language. SEARCH-PATH
 names the files of the build targets this one depends on, where the language
-consumes a dependency as a path rather than as something to link."
+consumes a dependency as a path rather than as something to link.
+POSITION-INDEPENDENT is true where the object belongs to a shared library on a
+platform that requires position-independent code."
   source
   output
   language
@@ -50,7 +52,8 @@ consumes a dependency as a path rather than as something to link."
   definitions
   depfile
   requests
-  search-path)
+  search-path
+  position-independent)
 
 (defstruct packaging-step
   "Every source of one build target, to be translated in one pass, passed
@@ -84,13 +87,17 @@ translated to, in the order the sources are given."
 (defstruct link-step
   "Objects and libraries to be joined into one artifact, for one language. An
 import library is named only where the platform distinguishes it from the
-shared library itself."
+shared library itself. SONAME is the shared object name recorded inside a
+shared library where the platform uses one. RPATH is the runtime search path
+recorded in an artifact that links against a shared library."
   objects
   libraries
   output
   language
   kind
-  import-library)
+  import-library
+  soname
+  rpath)
 
 (defstruct environment
   "The facts a resolution needs that the project does not declare. TOOLCHAINS

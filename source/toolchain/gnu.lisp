@@ -163,6 +163,8 @@ never reaches it."
    (append (list (compile-driver toolchain (compile-step-language step)))
            (request-words toolchain (compile-step-language step)
                           (compile-step-requests step))
+           (when (compile-step-position-independent step)
+             (list "-fPIC"))
            (list "-c"
                  (compile-step-source step))
            (include-directory-words (compile-step-include-directories step))
@@ -183,6 +185,8 @@ never reaches it."
            (link-step-objects step)
            (link-step-libraries step)
            (shared-library-words step)
+           (soname-words step)
+           (rpath-words step)
            (import-library-words toolchain step)
            (list "-o" (link-step-output step)))))
 
@@ -264,6 +268,16 @@ compiler takes and the designation a project writes."
 (defun shared-library-words (step)
   (when (eq (link-step-kind step) :shared-library)
     (list "-shared")))
+
+(defun soname-words (step)
+  (let ((soname (link-step-soname step)))
+    (when soname
+      (list (format nil "-Wl,-soname,~A" soname)))))
+
+(defun rpath-words (step)
+  (let ((rpath (link-step-rpath step)))
+    (when rpath
+      (list (format nil "-Wl,-rpath,~A" rpath)))))
 
 (defun import-library-words (toolchain step)
   "Ask the linker to write the import library that consumers link against, in the

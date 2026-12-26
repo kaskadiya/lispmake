@@ -42,7 +42,31 @@ system shows a version without changing what anything links against."))
 (defgeneric conventional-import-library-file-name (platform name)
   (:documentation
    "The file name PLATFORM gives, in its own tradition, to the library an
-executable links against in order to use the shared library called NAME."))
+executable links against in order to use the shared library called NAME, or nil
+where PLATFORM links against the shared library directly."))
+
+(defgeneric position-independent-code-required-p (platform)
+  (:documentation
+   "Whether objects compiled for a shared library on PLATFORM must be compiled
+as position-independent code.")
+  (:method ((platform platform))
+    nil))
+
+(defgeneric shared-library-soname (platform name version)
+  (:documentation
+   "The shared object name recorded inside a shared library called NAME at
+VERSION on PLATFORM, or nil where the system records no soname.")
+  (:method ((platform platform) name version)
+    (declare (ignore name version))
+    nil))
+
+(defgeneric shared-library-rpath (platform)
+  (:documentation
+   "The runtime library search path recorded in artifacts that link against a
+shared library on PLATFORM so that they resolve siblings in the build directory,
+or nil where the system requires none.")
+  (:method ((platform platform))
+    nil))
 
 (defgeneric quote-command-word (platform word)
   (:documentation
@@ -104,4 +128,9 @@ silent fallback to the host.")
 (defun host-platform ()
   "Return the platform the running image belongs to."
   #+win32 (make-platform :windows)
-  #-win32 (error "lispmake has no platform module for this host."))
+  #+linux (make-platform :linux)
+  #+netbsd (make-platform :netbsd)
+  #+sunos (make-platform :solaris)
+  #+aix (make-platform :aix)
+  #-(or win32 linux netbsd sunos aix)
+  (error "lispmake has no platform module for this host."))

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Save a standalone executable image of lispmake into the build directory.
+# The image is self-contained: it needs neither SBCL nor this repository to run.
+set -eu
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+root_dir=$(CDPATH= cd -- "$script_dir/.." && pwd)
+mkdir -p "$root_dir/build"
+exec sbcl --noinform --no-userinit --script "$script_dir/save-executable.lisp" "$root_dir" "$root_dir/build/lispmake"

@@ -369,8 +369,9 @@ later files may read definitions established by earlier ones."
           for effective-search-path = (if uses-search-path
                                           (append base-search-path prior-outputs)
                                           nil)
-          collect (compile-edge build-target source output language toolchain
-                                source-prefix table effective-search-path)
+          collect (compile-edge build-target source output language platform
+                                toolchain source-prefix table
+                                effective-search-path)
           when uses-search-path
             do (setf prior-outputs (append prior-outputs (list output))))))
 
@@ -456,17 +457,24 @@ family of the build target names its own artifact; the families of the libraries
 it consumes name the files it links against, which is why every declared family
 is passed and not only the one that serves this build target."
   (let ((artifact (final-artifact-name build-target language toolchain platform))
-        (libraries (link-libraries build-target platform toolchains table)))
+        (libraries (link-libraries build-target platform toolchains table))
+        (rpath (when (depends-on-shared-library-p build-target table)
+                 (shared-library-rpath platform))))
     (case (build-target-kind build-target)
       (:static-library
        (archive-edge objects artifact toolchain))
       (:executable
-       (link-edge objects libraries nil artifact :executable language toolchain))
+       (link-edge objects libraries nil nil rpath artifact :executable language
+                  toolchain))
       (:shared-library
        (link-edge objects
                   libraries
                   (import-library-file-name toolchain platform
                                             (build-target-name build-target))
+                  (shared-library-soname platform
+                                         (build-target-name build-target)
+                                         (build-target-version build-target))
+                  rpath
                   artifact
                   :shared-library
                   language
@@ -475,6 +483,22 @@ is passed and not only the one that serves this build target."
        (error "Build target ~A has the unknown kind ~S."
               (build-target-name build-target)
               (build-target-kind build-target))))))
+
+(defun depends-on-shared-library-p (build-target table)
+  "Whether BUILD-TARGET depends, directly or transitively, on any shared library."
+  (let ((visited (make-hash-table :test #'equal)))
+    (labels ((walk (target)
+               (dolist (dependency (build-target-dependencies target))
+                 (unless (gethash dependency visited)
+                   (setf (gethash dependency visited) t)
+                   (let ((dependency-target (dependency-target target
+                                                                dependency
+                                                                table)))
+                     (when (or (eq (build-target-kind dependency-target)
+                                   :shared-library)
+                               (walk dependency-target))
+                       (return-from walk t)))))))
+      (walk build-target))))
 
 (defun final-artifact-name (build-target language toolchain platform)
   "Return the name of the artifact BUILD-TARGET produces, which carries the
@@ -515,16 +539,20 @@ that mixes languages links each against its own tradition."
 (defun link-file-name (build-target toolchain platform)
   "Return the file of BUILD-TARGET that a consumer links against, which is the
 import library where the family keeps one apart from the shared library, and the
-shared library itself otherwise."
+shared library artifact itself otherwise."
   (let ((name (build-target-name build-target)))
     (case (build-target-kind build-target)
       (:static-library (static-library-file-name toolchain platform name))
-      (:shared-library (or (import-library-file-name toolchain platform name)
-                           (shared-library-file-name toolchain platform name)))
+      (:shared-library
+       (or (import-library-file-name toolchain platform name)
+           (final-artifact-name build-target
+                                (make-language (build-target-language build-target))
+                                toolchain
+                                platform)))
       (t (error "Build target ~A does not produce a library." name)))))
 
-(defun compile-edge (build-target source object language toolchain source-prefix
-                     table search-path)
+(defun compile-edge (build-target source object language platform toolchain
+                     source-prefix table search-path)
   "Return the edge that translates SOURCE into OBJECT. The family states how its
 compiler discovers the headers the source includes, and that answer becomes part
 of the edge, because an executor must know which report it is being asked to
@@ -543,7 +571,10 @@ read."
                 :definitions (effective-definitions build-target table)
                 :depfile depfile
                 :requests (build-target-requests build-target)
-                :search-path search-path)))
+                :search-path search-path
+                :position-independent
+                (and (eq (build-target-kind build-target) :shared-library)
+                     (position-independent-code-required-p platform)))))
     (make-edge :rule :compile
                :outputs (list object)
                :inputs (append (list relative-source) search-path)
@@ -560,14 +591,17 @@ read."
                         toolchain
                         (make-archive-step :objects objects :output artifact))))
 
-(defun link-edge (objects libraries import-library artifact kind language toolchain)
+(defun link-edge (objects libraries import-library soname rpath artifact kind
+                  language toolchain)
   "Return the edge that links OBJECTS and LIBRARIES into ARTIFACT."
   (let ((step (make-link-step :objects objects
                               :libraries libraries
                               :output artifact
                               :language (language-designation language)
                               :kind kind
-                              :import-library import-library)))
+                              :import-library import-library
+                              :soname soname
+                              :rpath rpath)))
     (make-edge :rule :link
                :outputs (if import-library
                             (list artifact import-library)

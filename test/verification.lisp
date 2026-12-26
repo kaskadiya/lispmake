@@ -243,6 +243,104 @@
    (cli::parse-arguments '("dir-one" "dir-two"))
    "second positional directory argument is rejected"))
 
+;;; 7. POSIX platform modules, quoting, and ELF shared library support.
+
+(defun verify-posix-platforms ()
+  (let ((linux (platform:make-platform :linux))
+        (netbsd (platform:make-platform :netbsd))
+        (solaris (platform:make-platform :solaris))
+        (aix (platform:make-platform :aix)))
+    (assert-equal :linux (platform:platform-designation linux) "linux designation")
+    (assert-equal :netbsd (platform:platform-designation netbsd) "netbsd designation")
+    (assert-equal :solaris (platform:platform-designation solaris) "solaris designation")
+    (assert-equal :aix (platform:platform-designation aix) "aix designation")
+    (assert-equal "hello" (platform:executable-file-name linux "hello")
+                  "POSIX executable has no suffix")
+    (assert-equal "libfoo.a" (platform:conventional-static-library-file-name linux "foo")
+                  "POSIX static library name")
+    (assert-equal "libfoo.so" (platform:conventional-shared-library-file-name linux "foo")
+                  "POSIX shared library name")
+    (assert-equal "libfoo.so.1"
+                  (platform:conventional-versioned-shared-library-file-name linux "foo" "1")
+                  "POSIX versioned shared library name")
+    (assert-equal nil (platform:conventional-import-library-file-name linux "foo")
+                  "POSIX has no separate import library")
+    (assert-equal ":" (platform:path-separator linux) "POSIX path separator")
+    (assert-equal '("cp" "a" "b") (platform:copy-command-words linux "a" "b")
+                  "POSIX copy command")
+    (assert-true (platform:position-independent-code-required-p linux)
+                 "POSIX requires PIC for shared libraries")
+    (assert-equal "libfoo.so.1" (platform:shared-library-soname linux "foo" "1")
+                  "Linux versioned soname")
+    (assert-equal "$ORIGIN" (platform:shared-library-rpath linux)
+                  "Linux rpath is $ORIGIN")
+    (assert-equal nil (platform:shared-library-soname aix "foo" "1")
+                  "AIX records no ELF soname")
+    (assert-equal nil (platform:shared-library-rpath aix)
+                  "AIX records no ELF rpath")))
+
+(defun verify-posix-quoting-and-rpath ()
+  (let* ((linux (platform:make-platform :linux))
+         (ninja-gen (generator:generator-for :ninja linux))
+         (make-gen (generator:generator-for :make linux)))
+    (assert-equal "plain" (platform:quote-command-word linux "plain")
+                  "POSIX ordinary word is unquoted")
+    (assert-equal "''" (platform:quote-command-word linux "")
+                  "POSIX empty word is single-quoted")
+    (assert-equal "'-Wl,-rpath,$ORIGIN'"
+                  (platform:quote-command-word linux "-Wl,-rpath,$ORIGIN")
+                  "POSIX quotes $ORIGIN in single quotes")
+    (assert-equal "'it'\\''s'" (platform:quote-command-word linux "it's")
+                  "POSIX escapes embedded single quote")
+    (assert-equal "javac a && jar b"
+                  (platform:chain-command linux '(("javac" "a") ("jar" "b"))
+                                          :through-interpreter t)
+                  "POSIX chain-command joins with && without cmd /c")
+    ;; Verify Ninja and Make both escape $ in '-Wl,-rpath,$ORIGIN'.
+    (let* ((edge (model:make-edge :rule :link
+                                  :outputs '("depart")
+                                  :inputs '("obj/main.o" "libfarewell.so.1")
+                                  :commands '(("g++" "obj/main.o" "libfarewell.so.1"
+                                               "-Wl,-rpath,$ORIGIN" "-o" "depart"))))
+           (ninja-out (with-output-to-string (s)
+                        (generator:emit-edge ninja-gen edge s)))
+           (make-out (with-output-to-string (s)
+                       (generator:emit-edge make-gen edge s))))
+      (assert-true (search "'-Wl,-rpath,$$ORIGIN'" ninja-out)
+                   "Ninja escapes $ORIGIN inside POSIX single quotes")
+      (assert-true (search "'-Wl,-rpath,$$ORIGIN'" make-out)
+                   "Make escapes $ORIGIN inside POSIX single quotes"))))
+
+(defun verify-posix-gnu-flags ()
+  (let* ((gnu (make-instance 'lispmake.toolchain.gnu:gnu-toolchain
+                             :designation :gcc
+                             :drivers '((:c . "gcc") (:cxx . "g++"))
+                             :archiver "ar"
+                             :triple "x86_64-pc-linux-gnu"
+                             :abi :gnu
+                             :identifications nil))
+         (cstep (model:make-compile-step
+                 :source "../src/lib.c"
+                 :output "obj/src/lib.o"
+                 :language :c
+                 :position-independent t))
+         (lstep (model:make-link-step
+                 :objects '("obj/src/lib.o")
+                 :libraries nil
+                 :output "libfoo.so.1"
+                 :language :c
+                 :kind :shared-library
+                 :soname "libfoo.so.1"
+                 :rpath "$ORIGIN"))
+         (compile-cmd (first (toolchain:render-compile-step gnu cstep)))
+         (link-cmd (first (toolchain:render-link-step gnu lstep))))
+    (assert-true (member "-fPIC" compile-cmd :test #'string=)
+                 "GNU compile step includes -fPIC when position-independent is true")
+    (assert-true (member "-Wl,-soname,libfoo.so.1" link-cmd :test #'string=)
+                 "GNU link step includes -Wl,-soname")
+    (assert-true (member "-Wl,-rpath,$ORIGIN" link-cmd :test #'string=)
+                 "GNU link step includes -Wl,-rpath,$ORIGIN")))
+
 ;;; Run all checks.
 
 (verify-ninja-rule-descriptions)
@@ -252,6 +350,9 @@
 (verify-include-directory-validation)
 (verify-jdk-manifest-wrapping)
 (verify-cli-parsing)
+(verify-posix-platforms)
+(verify-posix-quoting-and-rpath)
+(verify-posix-gnu-flags)
 
 (format t "~&Verification complete: ~D passed, ~D failed.~%" *passed* *failed*)
 (sb-ext:exit :code (if (zerop *failed*) 0 1))

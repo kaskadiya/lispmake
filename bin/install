@@ -1,0 +1,17 @@
+#!/bin/sh
+# Install the standalone image for the current user: save it from the current
+# source, then copy it to a directory on the path.
+set -eu
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+root_dir=$(CDPATH= cd -- "$script_dir/.." && pwd)
+destination="${1:-$HOME/.local/bin}"
+
+"$script_dir/save-executable"
+mkdir -p "$destination"
+cp "$root_dir/build/lispmake" "$destination/lispmake"
+chmod 755 "$destination/lispmake"
+
+printf 'Installed %s/lispmake\n' "$destination"
+if ! command -v lispmake >/dev/null 2>&1; then
+    printf 'Notice: %s is not on PATH, so the name lispmake will not resolve.\n' "$destination"
+fi

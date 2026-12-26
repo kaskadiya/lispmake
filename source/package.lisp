@@ -25,6 +25,7 @@ depends on nothing.")
    #:compile-step-source #:compile-step-output #:compile-step-language
    #:compile-step-include-directories #:compile-step-definitions
    #:compile-step-depfile #:compile-step-requests #:compile-step-search-path
+   #:compile-step-position-independent
    #:packaging-step #:make-packaging-step
    #:packaging-step-sources #:packaging-step-class-root
    #:packaging-step-output #:packaging-step-entry-point
@@ -39,6 +40,7 @@ depends on nothing.")
    #:link-step #:make-link-step
    #:link-step-objects #:link-step-output #:link-step-language
    #:link-step-libraries #:link-step-kind #:link-step-import-library
+   #:link-step-soname #:link-step-rpath
    #:environment #:make-environment
    #:environment-project-root #:environment-build-directory
    #:environment-platform #:environment-toolchain-designations
@@ -64,6 +66,8 @@ executors.")
            #:conventional-shared-library-file-name
            #:conventional-versioned-shared-library-file-name
            #:conventional-import-library-file-name
+           #:position-independent-code-required-p
+           #:shared-library-soname #:shared-library-rpath
            #:quote-command-word #:path-separator
            #:command-separator #:chain-command
            #:copy-command-words #:host-platform #:make-platform))
@@ -72,6 +76,31 @@ executors.")
   (:use #:common-lisp #:lispmake.platform)
   (:documentation "The conventions of Microsoft Windows.")
   (:export #:windows-platform))
+
+(defpackage #:lispmake.platform.posix
+  (:use #:common-lisp #:lispmake.platform)
+  (:documentation "The conventions common to POSIX operating systems.")
+  (:export #:posix-platform))
+
+(defpackage #:lispmake.platform.linux
+  (:use #:common-lisp #:lispmake.platform #:lispmake.platform.posix)
+  (:documentation "The conventions of Linux systems.")
+  (:export #:linux-platform))
+
+(defpackage #:lispmake.platform.netbsd
+  (:use #:common-lisp #:lispmake.platform #:lispmake.platform.posix)
+  (:documentation "The conventions of NetBSD.")
+  (:export #:netbsd-platform))
+
+(defpackage #:lispmake.platform.aix
+  (:use #:common-lisp #:lispmake.platform #:lispmake.platform.posix)
+  (:documentation "The conventions of AIX 4.3.")
+  (:export #:aix-platform))
+
+(defpackage #:lispmake.platform.solaris
+  (:use #:common-lisp #:lispmake.platform #:lispmake.platform.posix)
+  (:documentation "The conventions of Solaris 2.6.")
+  (:export #:solaris-platform))
 
 (defpackage #:lispmake.toolchain
   (:use #:common-lisp #:lispmake.model #:lispmake.platform)
