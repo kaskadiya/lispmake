@@ -3,7 +3,7 @@
 (defsystem "lispmake"
   :description "A metabuild system whose build description language is Common Lisp."
   :version "0.1.0"
-  :license "BSD"
+  :license "BSD-3-Clause"
   :serial t
   :components
   ((:module "source"

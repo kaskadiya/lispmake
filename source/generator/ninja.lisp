@@ -42,7 +42,23 @@ prefix those notes carry."
 
 (defmethod emit-rule ((generator ninja-generator) rule stream)
   (unless (eq rule :aggregate)
-    (format stream "rule ~A~%  command = $cmdline~%~%" (rule-name rule))))
+    (format stream "rule ~A~%  command = $cmdline~%" (rule-name rule))
+    (let ((description (rule-description rule)))
+      (when description
+        (format stream "  description = ~A~%" description)))
+    (terpri stream)))
+
+(defun rule-description (rule)
+  "Return the words an executor shows while an edge of RULE runs, with the
+paths of the edge left for Ninja to expand, or nil where the rule has no
+words."
+  (case rule
+    (:compile "Compiling $in")
+    (:archive "Archiving $in")
+    (:link "Linking $in")
+    (:package "Packaging $in")
+    (:image "Writing $out")
+    (:copy "Staging $in")))
 
 (defmethod emit-edge ((generator ninja-generator) edge stream)
   (format stream "build~{ ~A~}: ~A~{ ~A~}~%"

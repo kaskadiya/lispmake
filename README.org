@@ -413,4 +413,4 @@ tool covers it.
 
 * License
 
-BSD.
+BSD-3-Clause.

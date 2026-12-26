@@ -80,21 +80,37 @@ two build targets share one."
       (subseq output 0 (- (length output) 4))
       output))
 
+(defun write-manifest-line (stream text)
+  "Write TEXT to STREAM as one manifest header line, wrapping at 72 characters
+with a leading space on continuation lines as the JAR manifest specification
+requires, terminated by CRLF."
+  (let ((length (length text))
+        (offset 0)
+        (limit 72))
+    (loop
+      (let ((end (min length (+ offset limit))))
+        (when (plusp offset)
+          (write-char #\Space stream))
+        (write-string text stream :start offset :end end)
+        (format stream "~C~C" #\Return #\Newline)
+        (setf offset end
+              limit 71))
+      (when (>= offset length)
+        (return)))))
+
 (defun manifest-content (step)
   "Write the manifest: the class the jar starts at, and the jars it needs beside
-it. Lines end as the manifest specification says, not as the platform ends them."
+it. Lines end and wrap as the manifest specification says, not as the platform
+ends them."
   (with-output-to-string (stream)
-    (labels ((line (control &rest arguments)
-               (apply #'format stream control arguments)
-               (format stream "~C~C" #\Return #\Newline)))
-      (line "Manifest-Version: 1.0")
-      (let ((entry-point (packaging-step-entry-point step)))
-        (when entry-point
-          (line "Main-Class: ~A" entry-point)))
-      (let ((files (packaging-step-search-path step)))
-        (when files
-          (line "Class-Path: ~{~A~^ ~}" files)))
-      (format stream "~C~C" #\Return #\Newline))))
+    (write-manifest-line stream "Manifest-Version: 1.0")
+    (let ((entry-point (packaging-step-entry-point step)))
+      (when entry-point
+        (write-manifest-line stream (format nil "Main-Class: ~A" entry-point))))
+    (let ((files (packaging-step-search-path step)))
+      (when files
+        (write-manifest-line stream (format nil "Class-Path: ~{~A~^ ~}" files))))
+    (format stream "~C~C" #\Return #\Newline)))
 
 (defun class-path-words (step)
   "Name the jars this build target depends on, already joined by the platform."

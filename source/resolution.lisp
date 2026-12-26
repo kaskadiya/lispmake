@@ -177,6 +177,10 @@ target resolved before this one, which is what a search path is made of."
       (validate-source source language build-target environment))
     (check-entry-point build-target language kind)
     (check-compiler-requests build-target language)
+    (dolist (directory (build-target-include-directories build-target))
+      (path-components directory))
+    (dolist (directory (build-target-public-include-directories build-target))
+      (path-components directory))
     (check-requests build-target language)
     (case form
       (:staging
@@ -310,19 +314,20 @@ same order and without repetition."
 
 (defun search-path (build-target table produced)
   "Return the files of the build targets BUILD-TARGET depends on, transitively,
-in dependency order: the outputs those build targets produce, which is a class
-path for one language and a load path for another. Nothing is named here by a
-language's convention, because the files were named when they were resolved."
+in post-order (dependencies before dependents): the outputs those build targets
+produce, which is a class path for one language and a load path for another.
+Nothing is named here by a language's convention, because the files were named
+when they were resolved."
   (let ((files '())
         (visited (make-hash-table :test #'equal)))
     (labels ((walk (target)
                (dolist (dependency (build-target-dependencies target))
                  (unless (gethash dependency visited)
                    (setf (gethash dependency visited) t)
+                   (walk (dependency-target target dependency table))
                    (dolist (file (gethash dependency produced))
                      (unless (member file files :test #'string=)
-                       (setf files (append files (list file)))))
-                   (walk (dependency-target target dependency table))))))
+                       (setf files (append files (list file)))))))))
       (walk build-target))
     files))
 
@@ -351,13 +356,23 @@ results into one artifact."
 
 (defun compiled-file-edges (build-target language platform toolchain source-prefix
                             table produced)
-  "Return one edge per source of BUILD-TARGET, each producing one file."
-  (let ((search-path (when (eq (dependency-form language) :search-path)
-                       (search-path build-target table produced))))
+  "Return one edge per source of BUILD-TARGET, each producing one file. Where a
+language consumes dependencies as a search path, each source in the build target
+also receives the outputs of earlier sources in the same build target so that
+later files may read definitions established by earlier ones."
+  (let* ((uses-search-path (eq (dependency-form language) :search-path))
+         (base-search-path (when uses-search-path
+                             (search-path build-target table produced)))
+         (prior-outputs '()))
     (loop for source in (build-target-sources build-target)
           for output = (object-path source language toolchain platform)
+          for effective-search-path = (if uses-search-path
+                                          (append base-search-path prior-outputs)
+                                          nil)
           collect (compile-edge build-target source output language toolchain
-                                source-prefix table search-path))))
+                                source-prefix table effective-search-path)
+          when uses-search-path
+            do (setf prior-outputs (append prior-outputs (list output))))))
 
 (defun packaging-edges (build-target language platform toolchain source-prefix
                         table produced)
@@ -473,36 +488,39 @@ version of a shared library where the system has a way to show one."
 
 (defun link-libraries (build-target platform toolchains table)
   "Return the libraries BUILD-TARGET links against, directly and transitively,
-in link order: a dependent's library before the libraries it depends on. Each
-library is named by the family that serves the language it was built from, so a
-project that mixes languages links each against its own tradition."
+in topological link order (reverse post-order): every library precedes all of
+the libraries it depends on, including across diamond dependencies. Each library
+is named by the family that serves the language it was built from, so a project
+that mixes languages links each against its own tradition."
   (let ((libraries '())
         (visited (make-hash-table :test #'equal)))
     (labels ((walk (target)
-               (dolist (dependency (build-target-dependencies target))
+               (dolist (dependency (reverse (build-target-dependencies target)))
                  (unless (gethash dependency visited)
                    (setf (gethash dependency visited) t)
                    (let ((dependency-target (dependency-target target
                                                                 dependency
                                                                 table)))
+                     (walk dependency-target)
                      (push (link-file-name dependency-target
                                            (toolchain-serving
                                             toolchains
                                             (make-language
                                              (build-target-language dependency-target)))
                                            platform)
-                           libraries)
-                     (walk dependency-target))))))
+                           libraries))))))
       (walk build-target))
-    (nreverse libraries)))
+    libraries))
 
 (defun link-file-name (build-target toolchain platform)
   "Return the file of BUILD-TARGET that a consumer links against, which is the
-import library where the family keeps one apart from the shared library."
+import library where the family keeps one apart from the shared library, and the
+shared library itself otherwise."
   (let ((name (build-target-name build-target)))
     (case (build-target-kind build-target)
       (:static-library (static-library-file-name toolchain platform name))
-      (:shared-library (import-library-file-name toolchain platform name))
+      (:shared-library (or (import-library-file-name toolchain platform name)
+                           (shared-library-file-name toolchain platform name)))
       (t (error "Build target ~A does not produce a library." name)))))
 
 (defun compile-edge (build-target source object language toolchain source-prefix

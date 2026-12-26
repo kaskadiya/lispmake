@@ -16,8 +16,12 @@ program itself, so the interface receives what follows it."
   (sb-ext:exit :code (main (rest sb-ext:*posix-argv*))))
 
 (defun run (arguments)
-  (multiple-value-bind (print-graph build-directory project-directory generator-designation)
+  (multiple-value-bind (print-graph build-directory project-directory
+                        generator-designation show-usage)
       (parse-arguments arguments)
+    (when show-usage
+      (print-usage)
+      (return-from run 0))
     (let* ((root (project-root project-directory))
            (project (describe-project root))
            (platform (destination-platform (project-platform project)))
@@ -36,10 +40,17 @@ program itself, so the interface receives what follows it."
 
 (defun destination-platform (designation)
   "Return the platform the artifacts are built for: the one the project names,
-or the one the running image belongs to where the project names none."
-  (if designation
-      (make-platform designation)
-      (host-platform)))
+or the one the running image belongs to where the project names none. A
+destination other than the host is refused until cross toolchains are supported."
+  (let ((host (host-platform)))
+    (if designation
+        (let ((target (make-platform designation)))
+          (unless (eq (platform-designation target) (platform-designation host))
+            (error "The project names destination platform ~S, which differs from the host platform ~S; cross-platform builds are not yet supported."
+                   (platform-designation target)
+                   (platform-designation host)))
+          target)
+        host)))
 
 (defun emit-build-file (graph environment generator)
   "Write the build file of GRAPH with GENERATOR, and return an exit code."
@@ -101,12 +112,15 @@ itself; Make does not, so the graph's own outputs say where they must exist."
                              "/"))))
 
 (defun parse-arguments (arguments)
-  "Return three values: whether the resolved graph is to be printed, the build
-directory, and the project directory."
+  "Return five values: whether the resolved graph is to be printed, the build
+directory, the project directory, the generator designation, and whether the
+usage message was requested."
   (let ((print-graph nil)
         (build-directory "build")
         (project-directory ".")
-        (generator-designation :ninja))
+        (project-directory-given nil)
+        (generator-designation :ninja)
+        (show-usage nil))
     (loop while arguments
           do (let ((argument (pop arguments)))
                (cond ((string= argument "--print-resolved-graph")
@@ -121,14 +135,18 @@ directory, and the project directory."
                       (setf generator-designation
                             (intern (string-upcase (pop arguments)) :keyword)))
                      ((string= argument "--usage")
-                      (print-usage)
-                      (sb-ext:exit :code 0))
+                      (setf show-usage t))
                      ((and (> (length argument) 1)
                            (char= (char argument 0) #\-))
                       (error "Unknown option ~A." argument))
+                     (project-directory-given
+                      (error "Unexpected argument ~A; only one project directory may be named."
+                             argument))
                      (t
-                      (setf project-directory argument)))))
-    (values print-graph build-directory project-directory generator-designation)))
+                      (setf project-directory argument
+                            project-directory-given t)))))
+    (values print-graph build-directory project-directory generator-designation
+            show-usage)))
 
 (defun version ()
   "The version of this tool, which must agree with the system definition."

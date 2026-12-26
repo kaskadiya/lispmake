@@ -34,14 +34,19 @@
       (unless (eq (edge-rule edge) :aggregate)
         (emit-edge generator edge stream)))
     (when aggregate
-      (format stream ".PHONY:~{ ~A~}~%~%" (edge-outputs aggregate))))
+      (format stream ".PHONY:~{ ~A~}~%~%"
+              (mapcar #'escape-text (edge-outputs aggregate)))))
   (write-dependency-includes graph stream))
 
 (defmethod emit-edge ((generator make-generator) (edge edge) stream)
   (if (eq (edge-rule edge) :aggregate)
-      (format stream "~{~A~^ ~}:~{ ~A~}~%~%" (edge-outputs edge) (edge-inputs edge))
-      (let ((primary (first (edge-outputs edge))))
-        (format stream "~A:~{ ~A~}~%" primary (edge-inputs edge))
+      (format stream "~{~A~^ ~}:~{ ~A~}~%~%"
+              (mapcar #'escape-text (edge-outputs edge))
+              (mapcar #'escape-text (edge-inputs edge)))
+      (let ((primary (escape-text (first (edge-outputs edge)))))
+        (format stream "~A:~{ ~A~}~%"
+                primary
+                (mapcar #'escape-text (edge-inputs edge)))
         (format stream "~C~A~%~%" #\Tab
                 (escape-text
                  (chain-command (generator-platform generator)
@@ -50,7 +55,7 @@
         ;; Make gives one rule one set of outputs, so a further output is a
         ;; target of its own that the first output brings into being.
         (dolist (secondary (rest (edge-outputs edge)))
-          (format stream "~A: ~A~%~%" secondary primary)))))
+          (format stream "~A: ~A~%~%" (escape-text secondary) primary)))))
 
 (defun check-dependency-strategies (graph)
   "Signal an error where the graph discovers the files its sources include by a
@@ -68,7 +73,7 @@ ignored, which is what makes the first build work before any exists."
                         when (edge-depfile edge)
                           collect (edge-depfile edge))))
     (when depfiles
-      (format stream "-include~{ ~A~}~%" depfiles))))
+      (format stream "-include~{ ~A~}~%" (mapcar #'escape-text depfiles)))))
 
 (defun escape-text (text)
   "Escape TEXT for Make, where a literal dollar sign is written twice."
