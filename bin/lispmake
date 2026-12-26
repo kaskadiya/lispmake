@@ -1,7 +1,37 @@
 #!/bin/sh
-# Launch lispmake with the SBCL implementation, without the user's init file
-# and without a prompt for the debugger. Arguments are passed through.
+# Launch lispmake with an available Common Lisp implementation (SBCL, ECL, or
+# CLISP), without the user's init file and without entering the debugger.
+# Set LISPMAKE_LISP to choose a specific implementation.
 set -eu
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 root_dir=$(CDPATH= cd -- "$script_dir/.." && pwd)
-exec sbcl --noinform --no-userinit --script "$script_dir/lispmake.lisp" "$root_dir" "$@"
+
+implementation="${LISPMAKE_LISP:-}"
+if [ -z "$implementation" ]; then
+    if command -v sbcl >/dev/null 2>&1; then
+        implementation=sbcl
+    elif command -v ecl >/dev/null 2>&1; then
+        implementation=ecl
+    elif command -v clisp >/dev/null 2>&1; then
+        implementation=clisp
+    else
+        printf 'lispmake: no supported Common Lisp implementation found (tried sbcl, ecl, clisp).\n' >&2
+        exit 1
+    fi
+fi
+
+case "$implementation" in
+    sbcl)
+        exec sbcl --noinform --no-userinit --script "$script_dir/lispmake.lisp" "$root_dir" "$@"
+        ;;
+    ecl)
+        exec ecl --norc --shell "$script_dir/lispmake.lisp" -- "$root_dir" "$@"
+        ;;
+    clisp)
+        exec clisp -norc "$script_dir/lispmake.lisp" -- "$root_dir" "$@"
+        ;;
+    *)
+        printf 'lispmake: unsupported Lisp implementation %s (expected sbcl, ecl, or clisp).\n' "$implementation" >&2
+        exit 1
+        ;;
+esac

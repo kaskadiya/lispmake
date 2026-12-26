@@ -1,0 +1,58 @@
+#+title: AIX 4.3 QEMU Verification Rig
+
+This directory holds the scripts that create, install, and boot an emulated
+IBM RS/6000 7248 (40p) machine running AIX 4.3 under QEMU, headless on a serial
+console with 256 MiB of memory.
+
+* Machine configuration
+
+| Parameter  | Value                                                |
+|------------+------------------------------------------------------|
+| Machine    | =40p= (IBM RS/6000 7020)                             |
+| Processor  | PowerPC 604                                          |
+| Firmware   | =q40pofw-serial.rom= (FirmWorks Open Firmware)       |
+| QEMU       | =artyom-tarasenko/qemu= (=40p-20190406-aix-boots=)   |
+| Memory     | 128 MiB                                              |
+| Console    | Serial (=mon:stdio=, headless)                       |
+| Network    | =pcnet= user-mode, TCP 2222→22                       |
+
+Note: mainline QEMU lacks the =40p= AIX PReP patches required by AIX 4.3.3.
+=boot-installer.sh= and =boot-system.sh= automatically use =qemu-system-ppc-aix=
+when installed (e.g. in =/usr/local/bin/qemu-system-ppc-aix= under WSL).
+
+* Preparing the guest
+
+1. Create the disk image:
+
+   #+begin_example
+     emulation/aix/create-disk.sh
+   #+end_example
+
+2. Boot the AIX 4.3.3 installation medium (at the Open Firmware =ok= prompt,
+   run =boot cdrom:2=):
+
+   #+begin_example
+     emulation/aix/boot-installer.sh path/to/Volume_1.iso
+   #+end_example
+
+3. After installation, boot from the disk image (at the =ok= prompt, run
+   =boot disk=, select =vt100=, and press =Esc+0= or choose "Tasks Completed"
+   to exit the Installation Assistant to =login:= as =root=):
+
+   #+begin_example
+     emulation/aix/boot-system.sh
+   #+end_example
+
+* Running lispmake inside AIX 4.3
+
+SBCL does not support AIX 4.3 PowerPC. Install ECL or CLISP, GNU Make, and IBM
+XL C / VisualAge C++ (=xlc=, =xlC=) inside the guest. The POSIX launcher
+=bin/lispmake= selects =sbcl=, =ecl=, or =clisp= automatically (or honours
+=LISPMAKE_LISP=):
+
+#+begin_example
+  bin/lispmake --generator make path/to/project
+  make -C path/to/project/build
+#+end_example
+
+A project built with IBM XL C/C++ declares =:toolchains (list :xlc)=.

@@ -11,9 +11,9 @@
       1)))
 
 (defun start-executable ()
-  "Entry point of a saved image. The first element of the command line is the
-program itself, so the interface receives what follows it."
-  (sb-ext:exit :code (main (rest sb-ext:*posix-argv*))))
+  "Entry point of a saved image. Command line arguments after the program name
+are handed to the interface."
+  (uiop:quit (main (uiop:command-line-arguments))))
 
 (defun run (arguments)
   (multiple-value-bind (print-graph build-directory project-directory

@@ -21,6 +21,7 @@
      (:file "toolchain/toolchain")
      (:file "toolchain/gnu")
      (:file "toolchain/msvc")
+     (:file "toolchain/xlc")
      (:file "toolchain/jdk")
      (:file "toolchain/sbcl")
      (:file "language/language")

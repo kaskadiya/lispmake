@@ -2,3 +2,10 @@
 # and a saved image is about forty megabytes.
 build/
 build-*/
+
+# Emulation disk images and installation media.
+*.qcow2
+*.iso
+*.7z
+*.rom
+emulation/aix/media/

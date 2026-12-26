@@ -133,4 +133,19 @@ silent fallback to the host.")
   #+sunos (make-platform :solaris)
   #+aix (make-platform :aix)
   #-(or win32 linux netbsd sunos aix)
-  (error "lispmake has no platform module for this host."))
+  (host-platform-from-uname))
+
+#-(or win32 linux netbsd sunos aix)
+(defun host-platform-from-uname ()
+  "Identify a POSIX host via uname -s where the Lisp implementation does not
+expose a standard OS keyword in *features* (for example, ECL on AIX 4.3.3
+exposes :AIX4.3.3.0 rather than :AIX or :UNIX)."
+  (let ((system (string-trim '(#\Space #\Tab #\Return #\Newline)
+                             (uiop:run-program '("uname" "-s")
+                                               :output :string))))
+    (cond ((string= system "Linux") (make-platform :linux))
+          ((string= system "NetBSD") (make-platform :netbsd))
+          ((string= system "SunOS") (make-platform :solaris))
+          ((string= system "AIX") (make-platform :aix))
+          (t (error "lispmake has no platform module for this host (~A)."
+                    system)))))

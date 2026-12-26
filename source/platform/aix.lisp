@@ -12,6 +12,11 @@
 (defmethod make-platform ((designation (eql :aix)))
   (make-instance 'aix-platform))
 
+(defmethod position-independent-code-required-p ((platform aix-platform))
+  "AIX PowerPC XCOFF code is position-independent by default and requires no
+separate position-independent compilation option."
+  nil)
+
 (defmethod shared-library-soname ((platform aix-platform) name version)
   "AIX 4.3 uses XCOFF rather than ELF and records no ELF soname."
   (declare (ignore name version))

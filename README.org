@@ -71,10 +71,21 @@ project; anything before it may compute what the description needs.
 | definition             | a name, and an optional value                    |
 
 The toolchains are the compiler families the project permits, written as a list:
-:gcc, :clang, :msvc, :jdk, or :sbcl. A language present in the project is served
-by exactly one declared family, and a project whose languages all stage their
-sources declares none. Two families serving one language is an error naming both,
-rather than a precedence rule the project cannot see.
+:gcc, :clang, :msvc, :xlc, :jdk, or :sbcl. A language present in the project is
+served by exactly one declared family, and a project whose languages all stage
+their sources declares none. Two families serving one language is an error
+naming both, rather than a precedence rule the project cannot see.
+
+The IBM XL C and VisualAge C++ family, :xlc, serves C (=xlc=) and C++ (=xlC=) on
+AIX 4.3, with =ar= as its archiver. AIX PowerPC XCOFF code is
+position-independent by default; C shared libraries are linked with
+=ld -G -bexpall -bnoentry -lc=, C++ shared libraries with
+=makeC++SharedLib -p 0=, and executables linking libraries pass =-brtl= and
+=-blibpath:.:/usr/ibmcxx/lib:/usr/lib:/lib=. Because AIX 4.3 XL C predates
+=-qmakedep=gcc= and offers no make-syntax dependency file output to an arbitrary
+path, its dependency strategy is =:none=, and both POSIX Make and GNU Make read
+the generated =Makefile= unchanged. It expresses C89, C99, and C++98, and
+refuses newer standards by name.
 
 The Microsoft family, :msvc, takes the place of gcc on a Windows system, and
 states its own names for what it produces: an object is foo.obj, a library is
@@ -385,31 +396,33 @@ lispmake names what is wrong, and exits with status 1:
 
 * Current limits
 
-Windows is the only platform with a module so far, so a project may name it and
-no other. All five languages the specification names have modules: C and C++
-translate a source at a time and link the results, Perl stages its sources rather
-than compiling them, Java translates a whole build target and packages it, and
-Lisp compiles a fasl for a library and dumps an image for a program. Ninja and
-GNU Make are both served.
+Platform modules exist for =:windows=, =:linux=, =:netbsd=, =:aix=, and
+=:solaris=, with =:windows= and =:linux= verified end-to-end and AIX 4.3.3
+booted under QEMU emulation (see =emulation/aix/README.org=). On POSIX systems
+without SBCL (such as AIX 4.3 PowerPC), =bin/lispmake= runs on ECL or CLISP
+automatically. All five languages the specification names have modules: C and
+C++ translate a source at a time and link the results, Perl stages its sources
+rather than compiling them, Java translates a whole build target and packages
+it, and Lisp compiles a fasl for a library and dumps an image for a program.
+Ninja and Make are both served.
 
 A destination other than the host is refused, because a cross toolchain is not
-yet expressible. A version shows in a file name but no soname is passed, so the
-versioning is not yet that of a POSIX system. Requests are not offered
-everywhere: C and C++ take all three, Java takes warnings and a release but no
-optimisation, and Perl and Lisp take none. The Microsoft family expresses C11 and
-later and C++14 and later, and refuses the older standards by name; it also adds
-/EHsc to C++, as Microsoft's own project system does, because ordinary
-standard-library code requires it. A build file written for that family names the
-directories of the installation it recorded, so it belongs to that machine, where
-a GNU build file names programs the path finds. clang is exercised here as a
-compiler that targets the Microsoft ABI, which is what the clang installed beside
-Visual Studio does; a clang built for a GNU system is untested until a platform
-module can serve one. A path containing a space cannot be given to Make, which
-separates prerequisites on spaces and offers no quoting for them. Nothing a
-project produces is installed outside the build directory: a Perl project points
-PERL5LIB at the staged tree, and installing a project is a decision this document
-has not taken. Installing the tool itself is a separate matter, and Installing the
-tool covers it.
+yet expressible. On ELF POSIX systems, shared libraries are compiled with
+=-fPIC=, carry =-Wl,-soname=, and executables linking shared libraries record
+=-Wl,-rpath,$ORIGIN=. On AIX 4.3 (XCOFF), =-fPIC=, ELF sonames, and =$ORIGIN=
+are omitted. Requests are not offered everywhere: C and C++ take all three, Java
+takes warnings and a release but no optimisation, and Perl and Lisp take none.
+The Microsoft family expresses C11 and later and C++14 and later, and refuses
+the older standards by name; it also adds /EHsc to C++, as Microsoft's own
+project system does, because ordinary standard-library code requires it. A build
+file written for that family names the directories of the installation it
+recorded, so it belongs to that machine, where a GNU or XL C build file names
+programs the path finds. A path containing a space cannot be given to Make,
+which separates prerequisites on spaces and offers no quoting for them. Nothing
+a project produces is installed outside the build directory: a Perl project
+points PERL5LIB at the staged tree, and installing a project is a decision this
+document has not taken. Installing the tool itself is a separate matter, and
+Installing the tool covers it.
 
 * License
 

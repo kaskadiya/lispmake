@@ -138,6 +138,12 @@ directories of the installation and the Windows kit that they require from the
 system rather than infer.")
   (:export #:msvc-toolchain))
 
+(defpackage #:lispmake.toolchain.xlc
+  (:use #:common-lisp #:lispmake.model #:lispmake.platform #:lispmake.toolchain)
+  (:documentation
+   "The IBM XL C and VisualAge C++ family on AIX: xlc, xlC, and ar.")
+  (:export #:xlc-toolchain))
+
 (defpackage #:lispmake.toolchain.jdk
   (:use #:common-lisp #:lispmake.model #:lispmake.toolchain)
   (:documentation

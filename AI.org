@@ -1213,6 +1213,17 @@ question.
     directory, by a script in bin that saves and copies. This is not the project
     installation ruling 24 defers, which concerns the artifacts of a project, and
     ruling 24 stands untouched.
+31. POSIX platform designations: =:linux= (covering Void Linux and WSL),
+    =:netbsd=, =:aix=, and =:solaris=, subclassing a shared =posix-platform=.
+    ELF POSIX shared libraries compile with =-fPIC=, record =-Wl,-soname=, and
+    link consumers with =-Wl,-rpath,$ORIGIN=.
+32. AIX 4.3 execution and toolchain: lispmake runs natively inside AIX 4.3 on a
+    non-SBCL Common Lisp implementation (ECL or CLISP) via portable UIOP entry
+    points and =bin/lispmake=. The AIX compiler family is IBM XL C / VisualAge
+    C++ (=:xlc=), using =xlc=, =xlC=, =ar=, =-qmkshrobj -G= for shared
+    libraries, and =-brtl= for executables. AIX 4.3.3 BOS is installed and
+    verified booting under QEMU =40p= using =artyom-tarasenko/qemu=
+    (=40p-20190406-aix-boots=) and FirmWorks Open Firmware (=q40pofw-serial.rom=).
 
 Ruling 4 is narrow on purpose. ASDF loads lispmake; it does not shape it.
 Nothing in the three stages depends upon it, and a layer that came to depend on
