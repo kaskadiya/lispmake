@@ -3,9 +3,5 @@
 build/
 build-*/
 
-# Emulation disk images and installation media.
-*.qcow2
-*.iso
-*.7z
-*.rom
-emulation/aix/media/
+# Emulation rig, disk images, firmware, and installation media.
+emulation/
