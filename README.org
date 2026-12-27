@@ -1,34 +1,61 @@
 #+title: lispmake
 #+author: Cascadia
 
-lispmake is a metabuild system. A project describes itself in Lisp, in a file
-named lispmake.lisp, and lispmake translates that description into the language
-of a build executor, Ninja by default. Lisp is the build description language,
-so a project states how it is built in the language it is already written in,
-without learning a second configuration syntax.
+/Disclaimer: AI tools were used in creating this program./
 
-The design and its record are in AI.org. This file states what lispmake is, and
-how to use it.
+* Overview
 
-* Requirements
+=lispmake= is a metabuild system written in Common Lisp. A project describes its
+build targets in a =lispmake.lisp= file at the project root, and =lispmake=
+generates a build file for Ninja (default) or Make.
 
-SBCL, Ninja, and a GNU-family compiler: gcc and g++ of the GNU Compiler
-Collection, or clang and clang++ of LLVM. On Windows, Visual Studio with its C++
-toolset serves instead, and needs no developer prompt: lispmake interrogates the
-installation for the directories its programs require. A project in Java needs a
-Java Development Kit instead, and a project in Lisp needs SBCL as its compiler.
+Every command line in the generated build file is resolved and quoted ahead of
+time. The generated file does not use macros, conditionals, or executor-side
+logic.
 
-Lispmake runs in one of two ways. bin/lispmake.cmd loads the system from this
-repository at every invocation, so it always runs the current source, and it
-needs SBCL. A saved executable image needs neither, and starts faster; see A
-standalone executable. Ninja and the compiler are needed by the builds either
-way.
+* Support Matrix
 
-* Writing a build description
+** Platforms
 
-** The smallest project
+| Platform    | Designation | Status                                                      |
+|-------------+-------------+-------------------------------------------------------------|
+| Windows     | =:windows=  | Verified (GCC, Clang/MSVC ABI, MSVC, JDK, SBCL, Perl)       |
+| Linux       | =:linux=    | Verified on WSL Arch Linux (GCC, Ninja, Make, Perl, SBCL)   |
+| AIX 4.3     | =:aix=      | Verified in QEMU 40p (IBM XL C/C++ 3.6.6, Make, ECL)        |
+| NetBSD      | =:netbsd=   | Module implemented; not yet verified on a NetBSD host       |
+| Solaris 2.6 | =:solaris=  | Module implemented; not yet verified on a Solaris 2.6 host  |
 
-A source file, source/main.c:
+** Languages
+
+| Language | Designation | Build Target Kinds                                |
+|----------+-------------+---------------------------------------------------|
+| C        | =:c=        | =:executable=, =:static-library=, =:shared-library= |
+| C++      | =:cxx=      | =:executable=, =:static-library=, =:shared-library= |
+| Perl     | =:perl=     | =:staged= (copies sources into the build tree)    |
+| Java     | =:java=     | =:executable=, =:static-library= (produces =.jar=)  |
+| Lisp     | =:lisp=     | =:executable= (saved image), =:static-library= (=.fasl=) |
+
+** Toolchains
+
+| Toolchain      | Designation | Languages   | Header Tracking | Notes                                        |
+|----------------+-------------+-------------+-----------------+----------------------------------------------|
+| GCC            | =:gcc=      | =:c=, =:cxx= | Depfile (=-MMD=) | Uses =gcc=, =g++=, =ar=                      |
+| Clang          | =:clang=    | =:c=, =:cxx= | Depfile (=-MMD=) | Adapts naming/linker flags to target triple  |
+| MSVC           | =:msvc=     | =:c=, =:cxx= | =/showIncludes= | Windows only; discovers VS via =vswhere.exe= |
+| IBM XL C / C++ | =:xlc=      | =:c=, =:cxx= | None            | AIX 4.3 (=xlc=, =xlC=, =makeC++SharedLib=, =ld=, =ar=) |
+| JDK            | =:jdk=      | =:java=     | N/A             | Uses =javac=, =jar=; generates jar manifests |
+| SBCL           | =:sbcl=     | =:lisp=     | N/A             | Compiles =.fasl= files and saves executables |
+
+** Generators and Lisp Runtimes
+
+- *Generators:* Ninja (=--generator ninja=, default) and Make (=--generator make=).
+- *Lisp runtimes for running lispmake:* SBCL, ECL, or CLISP. On POSIX systems,
+  =bin/lispmake= checks =LISPMAKE_LISP= or auto-detects =sbcl=, =ecl=, or
+  =clisp=. On Windows, =bin/lispmake.cmd= uses SBCL.
+
+* Quick Start
+
+Create =source/main.c=:
 
 #+begin_src c
   #include <stdio.h>
@@ -40,7 +67,7 @@ A source file, source/main.c:
   }
 #+end_src
 
-And beside it, lispmake.lisp:
+Create =lispmake.lisp= in the project root:
 
 #+begin_src lisp
   (declare-project "hello"
@@ -52,377 +79,137 @@ And beside it, lispmake.lisp:
        :sources (list "source/main.c"))))
 #+end_src
 
-The build description is ordinary Lisp. Its last form must evaluate to a
-project; anything before it may compute what the description needs.
-
-** The declaration vocabulary
-
-| Form                   | Keys                                             |
-|------------------------+--------------------------------------------------|
-| declare-project        | :name, :version, :platform, :toolchains,         |
-|                        | :build-targets                                   |
-| declare-executable     | :language, :sources, :include-directories,       |
-|                        | :definitions, :dependencies, :entry-point,       |
-|                        | and the three requests                           |
-| declare-static-library | the same, without :entry-point, and with         |
-|                        | :public-include-directories, :public-definitions |
-| declare-shared-library | the same as a static library, and with :version  |
-| declare-staged-target  | :language, :sources                              |
-| definition             | a name, and an optional value                    |
-
-The toolchains are the compiler families the project permits, written as a list:
-:gcc, :clang, :msvc, :xlc, :jdk, or :sbcl. A language present in the project is
-served by exactly one declared family, and a project whose languages all stage
-their sources declares none. Two families serving one language is an error
-naming both, rather than a precedence rule the project cannot see.
-
-The IBM XL C and VisualAge C++ family, :xlc, serves C (=xlc=) and C++ (=xlC=) on
-AIX 4.3, with =ar= as its archiver. AIX PowerPC XCOFF code is
-position-independent by default; C shared libraries are linked with
-=ld -G -bexpall -bnoentry -lc=, C++ shared libraries with
-=makeC++SharedLib -p 0=, and executables linking libraries pass =-brtl= and
-=-blibpath:.:/usr/ibmcxx/lib:/usr/lib:/lib=. Because AIX 4.3 XL C predates
-=-qmakedep=gcc= and offers no make-syntax dependency file output to an arbitrary
-path, its dependency strategy is =:none=, and both POSIX Make and GNU Make read
-the generated =Makefile= unchanged. It expresses C89, C99, and C++98, and
-refuses newer standards by name.
-
-The Microsoft family, :msvc, takes the place of gcc on a Windows system, and
-states its own names for what it produces: an object is foo.obj, a library is
-foo.lib, and a shared library is foo.dll, with the library a consumer links also
-named foo.lib. Its compiler discovers header dependencies by reporting the files
-it includes as it compiles, which Ninja reads; GNU Make cannot read that report,
-and refuses such a project by name rather than building it without header
-tracking. The two families also disagree about exports: the GNU linker on Windows
-exports every symbol of a shared library, while the Microsoft linker exports only
-what a source declares, so a project built by both states its exports in the
-header, as __declspec(dllexport) guarded by =#if defined(_MSC_VER)=.
-
-Clang is named :clang and needs no second designation for the ABI it targets: the
-family asks its driver for a target triple, and the answer decides the names. The
-clang installed beside a Microsoft toolchain reports x86_64-pc-windows-msvc, so
-the project above builds with it unchanged, producing .obj and .lib artifacts and
-asking the linker for an import library with /implib:. A clang built for a GNU
-system answers with the GNU conventions from the same declaration. Unlike the
-Microsoft compiler, clang writes a dependency file in make syntax whatever it
-targets, so GNU Make serves it too, and a project may use either executor.
-
-The language is :c, :cxx, :perl, :java, or :lisp.
-
-The :platform key names the destination the artifacts are built for. Left out, it
-is the system lispmake runs on; named, it must be one the platform layer has a
-module for, and anything else is an error rather than a quiet fallback.
-
-The :entry-point key names where a program starts, for a language that requires
-one: the class a Java program begins in, or the function a Lisp program begins
-at. The languages of the C tradition start where the system starts them and
-refuse the key, so neither an omission nor a surplus passes unnoticed.
-
-The :sources and :include-directories keys hold paths relative to the project
-root, written as strings. Headers are not listed among sources: they are found
-through the compiler's own report of what it included, so an edit to a header
-rebuilds exactly the objects that include it, and nothing else.
-
-The :definitions key holds compiler definitions, each built by =definition=. A
-definition with a value produces -DNAME=VALUE; without one, -DNAME.
-
-The :public-include-directories and :public-definitions keys are what a library
-requires of whatever depends on it, and they travel through dependencies as far
-as the dependency reaches: a program that depends on a library which depends on
-another is given both libraries' requirements without naming either. A library's
-own keys stay its own.
-
-The :optimisation, :warnings, and :standard keys are neutral requests, not flags.
-:optimisation takes :none, :release, or :size; :warnings takes :none, :normal,
-:strict, or :errors; :standard takes a standard of the language being built, such
-as :c17, :cxx20, or :java17. The toolchain renders them into its own words, a
-request it does not read is an error naming the request, and a value it does not
-read is an error naming the values it does. A family may express fewer standards
-than its language has: the Microsoft family compiles C11 at the earliest and
-C++14 at the earliest, and refuses :c89, :c99, :cxx98, and :cxx11 by name.
-
-The :version key belongs to a shared library. It is shown in the artifact's name
-where the platform has a way to show one, as libfarewell-1.dll on Windows, and a
-consumer still links the unversioned import library.
-
-The :dependencies key holds the names of library build targets that this one
-depends on. Declaration order carries no meaning: a build target may be declared
-before the libraries it depends on. A dependency may name only a library, never a
-program; the two sides must consume a dependency the same way, so a C program
-cannot depend on a Lisp library; and a cycle is reported rather than resolved.
-
-** The kinds of build target
-
-An executable produces a program. A static library collects its objects into an
-archive. A shared library links its objects into a library, and on Windows into
-the import library that consumers link against as well, both from one edge, so a
-consumer can never link against a library the build did not produce. A shared
-library that declares a version carries it in the artifact's name, and consumers
-are unaffected because they link the import library, which keeps its own name.
-
-A staged build target produces nothing but its own sources, copied beneath the
-build directory at the paths they carry. That is what a language without a
-compiler does instead of translating, and it takes no dependency.
-
-A Java build target is a package. Its sources are translated in one pass,
-because the compiler writes classes at the paths their packages declare, and one
-source may yield classes it does not name, so an object per source is not
-something Java has. An executable is a jar carrying the class it starts at; a
-static library is a jar; the shared library kind is refused, because the Java
-platform distinguishes no such pair. A Java dependency is a class path, so a
-program that depends on a library is compiled against its jar and records the jar
-in its own manifest, which is what lets it be run by itself:
+Generate and build:
 
 #+begin_example
-  java -jar build\announce.jar
+  # Windows
+  bin\lispmake.cmd path\to\project
+  ninja -C path\to\project\build
+  path\to\project\build\hello.exe
+
+  # POSIX
+  bin/lispmake path/to/project
+  ninja -C path/to/project/build
+  path/to/project/build/hello
 #+end_example
 
-A Lisp build target is a fasl for each source. A static library is those fasls
-and nothing more, because nothing collects them; an executable is those fasls
-loaded into an image, which is then written out as the artifact, so the program
-needs no interpreter to start. A Lisp dependency is a load path: the fasls of
-what a build target depends on are loaded before its own sources are compiled, so
-a source may use the package a library defines. The sources of a program are
-compiled and loaded in the order they are listed, since a source that defines a
-package must be read before a later one can be read in it. The language takes no
-include directories, no definitions, and no compiler requests, and refuses all
-three rather than accepting them in silence.
-
-* Running lispmake
-
-From anywhere, naming the project directory:
+To generate a =Makefile= instead:
 
 #+begin_example
-  bin\lispmake.cmd path\to\project    write path\to\project\build\build.ninja
-  ninja -C path\to\project\build       compile and link
-  path\to\project\build\hello.exe      run the program
+  bin/lispmake --generator make path/to/project
+  make -C path/to/project/build
 #+end_example
 
-For GNU Make instead of Ninja:
+* Build Description Reference
+
+=lispmake.lisp= is evaluated as Common Lisp in the =lispmake-user= package. Its
+last form must return a project object from =declare-project=.
+
+| Form                     | Supported Keys                                                    |
+|--------------------------+-------------------------------------------------------------------|
+| =declare-project=        | =:version=, =:platform=, =:toolchains=, =:build-targets=          |
+| =declare-executable=     | =:language=, =:sources=, =:include-directories=, =:definitions=,  |
+|                          | =:dependencies=, =:entry-point=, =:optimisation=, =:warnings=,    |
+|                          | =:standard=                                                       |
+| =declare-static-library= | Same as executable without =:entry-point=, plus                   |
+|                          | =:public-include-directories= and =:public-definitions=           |
+| =declare-shared-library= | Same as static library, plus =:version=                           |
+| =declare-staged-target=  | =:language=, =:sources=                                           |
+| =definition=             | =(definition "NAME")= or =(definition "NAME" "VALUE")=            |
+
+Key details:
+- =:platform= defaults to the host platform when omitted.
+- =:sources= and =:include-directories= must be plain relative paths under the
+  project root. Absolute paths and =..= are rejected.
+- =:dependencies= references library target names in the same project; target
+  declaration order does not matter, and cycles are reported as errors.
+- =:public-include-directories= and =:public-definitions= propagate transitively
+  to dependents.
+- Compiler requests are neutral keywords translated by each toolchain:
+  - =:optimisation=: =:none=, =:release=, =:size=
+  - =:warnings=: =:none=, =:normal=, =:strict=, =:errors=
+  - =:standard=: C (=:c89=–=:c23=), C++ (=:cxx98=–=:cxx23=), Java (=:java8=–=:java25=).
+    Each toolchain rejects standards it does not support (e.g., MSVC rejects
+    pre-C11/C++14; AIX 4.3 =:xlc= rejects C11+/C++11+).
+- =:entry-point= is required for Java and Lisp executables and rejected for
+  other languages and libraries.
+
+* Command-Line Options
+
+| Option                   | Effect                                                       |
+|--------------------------+--------------------------------------------------------------|
+| =--print-resolved-graph= | Print the resolved build graph as Lisp without writing files |
+| =--build-directory DIR=  | Output directory relative to project root (default: =build=) |
+| =--generator NAME=       | Target executor: =ninja= (default) or =make=                 |
+| =--usage=                | Print tool version and usage information                     |
+
+* Standalone Executable and Installation
+
+With SBCL, you can save a standalone executable image so =lispmake= starts
+without loading ASDF on each run:
 
 #+begin_example
-  bin\lispmake.cmd --generator make path\to\project  write build\Makefile
-  make -C path\to\project\build                       compile and link
+  # Windows
+  bin\save-executable.cmd         # writes build\lispmake.exe
+  bin\install.cmd                 # saves and installs to %USERPROFILE%\.local\bin
+
+  # POSIX
+  bin/save-executable             # writes build/lispmake
+  bin/install                     # saves and installs to $HOME/.local/bin
 #+end_example
 
-From inside the project directory, the directory argument may be omitted.
+Rebuild/reinstall after editing source files.
 
-A project whose language stages its sources is written the same way, and run by
-pointing the interpreter at the staged tree:
+* Examples and Verification
+
+Demonstration projects live in =example/=:
+- =example/announcement= (C/C++ static & shared libraries with GCC)
+- =example/announcement-msvc= (same project with MSVC)
+- =example/announcement-clang= (same project with Clang)
+- =example/announcement-aix= (same project for AIX 4.3 with IBM XL C/C++)
+- =example/announcement-perl= (staged Perl modules and script)
+- =example/announcement-java= (library jar and executable jar with manifest)
+- =example/announcement-lisp= (Lisp fasl library and standalone SBCL executable)
+
+Run the test suite from the repository root:
 
 #+begin_example
-  bin\lispmake.cmd example\announcement-perl
-  ninja -C example\announcement-perl\build
-  perl -I example\announcement-perl\build\lib example\announcement-perl\build\bin\announce.pl
+  sbcl --noinform --no-userinit --script test/verification.lisp
 #+end_example
 
-A Java project produces jars, and the Java launcher runs them. A program that
-depends on a library names it in its manifest, so the jar suffices:
+* Known Issues and Limitations
 
-#+begin_example
-  bin\lispmake.cmd example\announcement-java
-  ninja -C example\announcement-java\build
-  java -jar example\announcement-java\build\announce.jar
-#+end_example
-
-That project asks the platform to chain two commands into one step, the compiler
-and then the archive tool. Ninja on Windows starts a program directly, with no
-command line for anything to read, so the platform hands the chain to the
-system's own interpreter; Make runs every recipe through a shell already, and
-needs no such help.
-
-A Lisp project produces an executable image, which is a program in its own
-right:
-
-#+begin_example
-  bin\lispmake.cmd example\announcement-lisp
-  ninja -C example\announcement-lisp\build
-  example\announcement-lisp\build\announce.exe
-#+end_example
-
-A build directory belongs to one executor. Ninja consumes the dependency files
-it reads and keeps its own record of what it discovered, so writing both kinds
-of file into one directory forces Ninja to rebuild everything and leaves Make
-unaware of header changes. Give each executor its own directory.
-
-** Options
-
-| Option                 | Effect                                           |
-|------------------------+--------------------------------------------------|
-| --print-resolved-graph | write the resolved graph to standard output only |
-| --build-directory DIR  | write the build file here, relative to the root  |
-| --generator NAME       | write for the executor NAME: ninja, or make      |
-| --usage                | write a usage message, whose first line is the  |
-|                        | tool's version                                   |
-
-=--print-resolved-graph= is the way to see what lispmake decided before an
-executor is involved: every edge, its inputs and outputs, and the complete
-command that performs it.
-
-** A standalone executable
-
-Loading the system at every invocation costs about four hundred milliseconds
-before lispmake has read anything. Saving an image removes that cost, and
-removes the requirements with it.
-
-#+begin_example
-  bin\save-executable.cmd             write build\lispmake.exe
-  build\lispmake.exe path\to\project  use it
-#+end_example
-
-The saved image contains the compiled system, so it needs neither SBCL, nor
-ASDF, nor this repository at run time; it can be copied elsewhere and run there.
-It starts in about a hundred milliseconds and occupies about forty megabytes.
-
-Two consequences are worth knowing. The image holds the code as it was when it
-was saved, so it must be saved again after any change to the source, or it will
-keep running the old code. And because it is an SBCL image, the runtime consumes
-its own options before lispmake sees the command line, so =--help= and
-=--version= report the runtime rather than the tool; the tool's own option is
-=--usage=, whose first line is the version.
-
-** Installing the tool
-
-The image is one file, so installing it is copying it to a directory on the path.
-=bin\install.cmd= does that: it saves a fresh image, copies it, and says where it
-went.
-
-#+begin_example
-  bin\install.cmd                    install to %USERPROFILE%\.local\bin
-  bin\install.cmd D:\tools\bin       install somewhere else
-  lispmake path\to\project           use the installed tool from anywhere
-#+end_example
-
-Reinstall after any change to the source, or the installed copy keeps the old
-code; the script always saves before it copies. Uninstalling is deleting one
-file: nothing else is written and no registry entry is made. If the destination
-is not on the path, the script says so rather than leaving a tool that exists but
-cannot be named.
-
-An installed image is still an SBCL image, so =lispmake --version= prints the
-runtime's version. The tool's own answer is =lispmake --usage=.
-
-* The generated file
-
-The build file is written to build/build.ninja unless =--build-directory= says
-otherwise. It is regenerated from the description, so it is not a file to edit.
-Its header records the toolchain that produced it, and the target triple that
-decided what its artifacts are named.
-
-Nothing is left for the executor to decide: every command line appears in full,
-with the paths already resolved and quoted for the platform. That is why the
-generated file contains no expressions, no macros, and no variables beyond one
-binding per edge.
-
-One further file may appear beside it: a step that needs a file whose content the
-graph decided, as a Java build target needs the manifest its jar carries, has that
-file written into the build directory and listed among the step's inputs. It is
-written only when its content changes, so an unchanged manifest does not make its
-jar stale.
-
-* The demonstration project
-
-example/announcement declares five build targets: a message library, a
-greeting library that depends on it, a shared farewell library, and the two
-programs greet and depart. Three edges from its generated file:
-
-#+begin_example
-  build greet.exe: link obj/source/main.o libgreeting.a libmessage.a
-  build libfarewell.dll libfarewell.dll.a: link obj/source/farewell.o
-  build depart.exe: link obj/source/farewell_main.o libfarewell.dll.a
-#+end_example
-
-The greet program reaches libmessage.a only through its dependency on the
-greeting library. File names carry the conventions of the compiler family, which
-inherits the platform's own convention where its tradition does not differ;
-resolution asks for each name rather than assembling one.
-
-example/announcement-perl is the other demonstration: one staged build target
-whose sources are a module under lib/ and a program under bin/, copied to the
-same paths inside the build directory. It names no toolchain, because nothing
-about it is compiled.
-
-example/announcement-java is the third: a library jar and a program jar from one
-invocation, each produced by one edge of two commands, the compiler's and the
-archive tool's. Its program jar carries the class it starts at, so the launcher
-needs nothing but the file.
-
-example/announcement-lisp is the fourth: a library whose product is a single
-fasl, and a program whose product is an image of about forty megabytes. The
-program is produced by compiling each source, loading it, and writing out the
-image the loaded forms now inhabit.
-
-example/announcement-msvc is the fifth: the same project as the first, built by
-the Microsoft family rather than the GNU one. Its link edges name what that
-tradition names, and its shared library states the symbol it exports:
-
-#+begin_example
-  build greet.exe: link obj/source/main.obj greeting.lib message.lib
-  build farewell-1.dll farewell.lib: link obj/source/farewell.obj
-  build depart.exe: link obj/source/farewell_main.obj farewell.lib
-#+end_example
-
-example/announcement-clang is the sixth: the same description again, with
-:toolchains (list :clang). The declaration is identical to the Microsoft one,
-because the family interrogated a target triple that begins x86_64 and ends msvc.
-A clang built for a GNU system would read the same declaration and name its
-artifacts the GNU way.
-
-* Diagnostics
-
-lispmake names what is wrong, and exits with status 1:
-
-- a dependency that is not declared, naming both build targets
-- a dependency upon a program
-- a dependency in a language that consumes none
-- a dependency whose two sides consume it differently, naming both languages
-- a cycle among build targets, drawn out as a chain
-- two build targets of one name
-- two sources that would share one object
-- a header listed among sources
-- a source that does not exist
-- a language or a toolchain that is not defined
-- two families serving one language, or none serving it
-- a program that names no entry point, or any other build target that names one
-- include directories or definitions that the language does not read
-- a request the language does not implement
-- a request, or a value of one, the toolchain does not read
-- a standard the compiler family cannot express, naming the ones it can
-- a driver that reports no target triple, so the ABI of its artifacts is unknown
-- an executor that cannot read the compiler's dependency report
-- a destination platform that no module names
-- an absolute path where a relative path is required
-- a directory that holds no lispmake.lisp
-
-* Current limits
-
-Platform modules exist for =:windows=, =:linux=, =:netbsd=, =:aix=, and
-=:solaris=, with =:windows= and =:linux= verified end-to-end and AIX 4.3.3
-booted under QEMU emulation (see =emulation/aix/README.org=). On POSIX systems
-without SBCL (such as AIX 4.3 PowerPC), =bin/lispmake= runs on ECL or CLISP
-automatically. All five languages the specification names have modules: C and
-C++ translate a source at a time and link the results, Perl stages its sources
-rather than compiling them, Java translates a whole build target and packages
-it, and Lisp compiles a fasl for a library and dumps an image for a program.
-Ninja and Make are both served.
-
-A destination other than the host is refused, because a cross toolchain is not
-yet expressible. On ELF POSIX systems, shared libraries are compiled with
-=-fPIC=, carry =-Wl,-soname=, and executables linking shared libraries record
-=-Wl,-rpath,$ORIGIN=. On AIX 4.3 (XCOFF), =-fPIC=, ELF sonames, and =$ORIGIN=
-are omitted. Requests are not offered everywhere: C and C++ take all three, Java
-takes warnings and a release but no optimisation, and Perl and Lisp take none.
-The Microsoft family expresses C11 and later and C++14 and later, and refuses
-the older standards by name; it also adds /EHsc to C++, as Microsoft's own
-project system does, because ordinary standard-library code requires it. A build
-file written for that family names the directories of the installation it
-recorded, so it belongs to that machine, where a GNU or XL C build file names
-programs the path finds. A path containing a space cannot be given to Make,
-which separates prerequisites on spaces and offers no quoting for them. Nothing
-a project produces is installed outside the build directory: a Perl project
-points PERL5LIB at the staged tree, and installing a project is a decision this
-document has not taken. Installing the tool itself is a separate matter, and
-Installing the tool covers it.
+- *No cross-compilation:* Specifying a =:platform= other than the host platform
+  is rejected until cross-toolchain support is added.
+- *Spaces in paths with Make:* Make separates prerequisites on whitespace, so
+  paths containing spaces are not supported by the =make= generator.
+- *MSVC and GNU Make:* MSVC reports header dependencies via =/showIncludes=,
+  which Make cannot consume. Generating a =Makefile= for an =:msvc= project is
+  refused; use Ninja instead.
+- *MSVC localisation and portability:* Ninja's =msvc_deps_prefix= is hardcoded
+  to the English string =Note: including file:= (non-English Visual Studio
+  installations will not track headers). MSVC interrogation also assumes an
+  =x64= Visual Studio host/target layout and embeds machine-specific SDK paths.
+- *Clang on GNU/Linux:* Clang's GNU ABI path is implemented via target-triple
+  detection, but has mainly been tested with Windows MSVC-ABI Clang.
+- *AIX 4.3 (=:xlc=):* IBM XL C/C++ 3.6.6 has no make-syntax depfile flag, so
+  header changes do not trigger automatic rebuilds. C++11+ and C11+ are not
+  supported by that compiler. On AIX 4.3, =lispmake= requires ECL or CLISP
+  (SBCL does not support AIX PowerPC).
+- *Java incremental builds:* The per-target =classes/<name>= directory is not
+  cleaned before =javac= runs, so removed or renamed classes can leave stale
+  =.class= files in subsequent builds.
+- *Shared build directories:* Do not generate both =build.ninja= and =Makefile=
+  into the same directory; Ninja deletes/consumes =.d= depfiles into
+  =.ninja_deps=, leaving Make unaware of header dependencies.
+- *Standalone image options:* Because the standalone binary is an SBCL image,
+  =--version= and =--help= are intercepted by SBCL. Use =--usage= for
+  =lispmake='s version and options.
+- *No project install target:* Built artifacts remain inside the build
+  directory; installing project outputs is not implemented.
+- *Untested platforms:* =:netbsd= and =:solaris= platform modules are
+  implemented but have not yet been tested on live NetBSD or Solaris 2.6
+  systems.
 
 * License
 

@@ -5,3 +5,8 @@ build-*/
 
 # Emulation rig, disk images, firmware, and installation media.
 emulation/
+
+# Agent specifications and progress logs.
+AI.org
+agents.org
+AGENTS.md
